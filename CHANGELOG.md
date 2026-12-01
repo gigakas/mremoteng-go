@@ -236,6 +236,12 @@
   - `internal/protocol/ssh/trace.go`
   - `internal/protocol/ssh/trace_test.go`
   - _2026-12-01 22:48:45 UTC — claude-code_
+- Release 0.6.12-linux-preview
+
+  Bump the version for the preview with the opt-in transfer diagnostics log and the SFTP request concurrency back at 64.
+
+  - `VERSION`
+  - _2026-12-01 22:49:15 UTC — claude-code_
 
 ## 2026-11-22
 
