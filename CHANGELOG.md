@@ -206,6 +206,12 @@
   - `internal/ui/remote_files.go`
   - `internal/ui/remote_files_test.go`
   - _2026-12-01 22:34:04 UTC — claude-code_
+- Release 0.6.11-linux-preview
+
+  Bump the version for the preview with the Refresh button on the file panes, the elapsed timer while a checksum is verified and the SFTP concurrency override.
+
+  - `VERSION`
+  - _2026-12-01 22:34:56 UTC — claude-code_
 
 ## 2026-11-22
 
