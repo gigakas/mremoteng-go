@@ -223,6 +223,7 @@ func connect(target Target, options Options) (*cryptossh.Client, Result, error) 
 		}
 		return nil, Result{}, fmt.Errorf("ssh: connect to %s: %w", address, err)
 	}
+	go keepAlive(client)
 	return client, Result{
 		ServerVersion:   string(client.ServerVersion()),
 		Fingerprint:     fingerprint,
@@ -344,5 +345,66 @@ func keyPaths(options Options) []string {
 		filepath.Join(home, ".ssh", "id_ed25519"),
 		filepath.Join(home, ".ssh", "id_ecdsa"),
 		filepath.Join(home, ".ssh", "id_rsa"),
+	}
+}
+
+// Keepalive timing: a probe every 15 s, each given 15 s to answer, and the
+// connection is declared dead after three misses in a row (about 45 s without
+// a reply). Without a reply timeout a stalled flow blocks for minutes, until
+// TCP itself gives up, and the transfer looks frozen.
+const (
+	keepAliveInterval  = 15 * time.Second
+	keepAliveTimeout   = 15 * time.Second
+	keepAliveMaxMisses = 3
+)
+
+// keepAlive probes client until it closes and closes it once the peer stops
+// answering, so pending reads and writes fail instead of hanging.
+func keepAlive(client *cryptossh.Client) {
+	closed := make(chan struct{})
+	go func() {
+		_ = client.Wait() // returns the close reason; the probe loop only needs the signal
+		close(closed)
+	}()
+	probe := func() error {
+		_, _, err := client.SendRequest("keepalive@openssh.com", true, nil)
+		return err
+	}
+	runKeepAlive(probe, func() { _ = client.Close() }, closed, keepAliveInterval, keepAliveTimeout, keepAliveMaxMisses)
+}
+
+// runKeepAlive is the probe loop, separate from the ssh client so it can be
+// tested. A probe that errors or does not return within timeout is a miss;
+// after maxMisses consecutive misses the connection is closed.
+func runKeepAlive(probe func() error, closeConn func(), closed <-chan struct{}, interval, timeout time.Duration, maxMisses int) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	misses := 0
+	for {
+		select {
+		case <-closed:
+			return
+		case <-ticker.C:
+		}
+		result := make(chan error, 1)
+		go func() { result <- probe() }()
+		select {
+		case err := <-result:
+			if err == nil {
+				misses = 0
+				continue
+			}
+			// An answered request that failed means the transport is gone.
+			closeConn()
+			return
+		case <-time.After(timeout):
+			misses++
+			if misses >= maxMisses {
+				closeConn()
+				return
+			}
+		case <-closed:
+			return
+		}
 	}
 }

@@ -559,3 +559,73 @@ func TestFilePane_Sort_KeepsTheWholeListingInOrderAfterClearingTheFilter(t *test
 		t.Errorf("order = %v descending = %v, want the column kept while the filter was cleared", pane.order, pane.descending)
 	}
 }
+
+// slowSource lists like the local disk but blocks on release[dir], standing in
+// for a remote host whose connection has stalled.
+type slowSource struct {
+	localSource
+	release map[string]chan struct{}
+}
+
+func (slowSource) background() bool { return true }
+
+func (s slowSource) List(dir string) ([]fileEntry, error) {
+	if gate, ok := s.release[dir]; ok {
+		<-gate
+	}
+	return s.localSource.List(dir)
+}
+
+func TestFilePane_NavigateBackgroundSource_DoesNotBlockTheCaller(t *testing.T) {
+	app := test.NewApp()
+	t.Cleanup(app.Quit)
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "late.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gate := make(chan struct{})
+	pane := newFilePane(slowSource{release: map[string]chan struct{}{root: gate}}, "Transfer")
+	window := test.NewWindow(pane.content())
+	t.Cleanup(window.Close)
+
+	returned := make(chan struct{})
+	go func() {
+		pane.navigate(root)
+		close(returned)
+	}()
+	select {
+	case <-returned:
+	case <-time.After(time.Second):
+		t.Fatal("navigate blocked on a stalled source; it would freeze the UI thread")
+	}
+
+	close(gate)
+	if !waitFor(t, func() bool { return len(pane.entries) == 1 }) {
+		t.Fatal("the listing never arrived after the source answered")
+	}
+}
+
+func TestFilePane_NavigateBackgroundSource_IgnoresAStaleAnswer(t *testing.T) {
+	app := test.NewApp()
+	t.Cleanup(app.Quit)
+	slowDir, fastDir := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(slowDir, "old.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gate := make(chan struct{})
+	pane := newFilePane(slowSource{release: map[string]chan struct{}{slowDir: gate}}, "Transfer")
+	window := test.NewWindow(pane.content())
+	t.Cleanup(window.Close)
+
+	pane.navigate(slowDir)
+	pane.navigate(fastDir)
+	if !waitFor(t, func() bool { return pane.dir == fastDir }) {
+		t.Fatal("the newer directory was not shown")
+	}
+	close(gate)
+	time.Sleep(100 * time.Millisecond)
+	drainUI()
+	if pane.dir != fastDir || len(pane.entries) != 0 {
+		t.Fatalf("a stale answer overwrote the pane: dir=%q entries=%d", pane.dir, len(pane.entries))
+	}
+}

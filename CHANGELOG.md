@@ -56,6 +56,101 @@
 
   - `VERSION`
   - _2026-12-01 21:16:40 UTC — claude-code_
+- Show the estimated time left in the SFTP progress line
+
+  The transfer status line now appends the time remaining, computed from the smoothed transfer rate and the bytes left, for example '9 min left'. It stays hidden until a rate and a total are known.
+
+  - `internal/ui/remote_files.go`
+  - `internal/ui/remote_files_test.go`
+  - _2026-12-01 21:34:30 UTC — claude-code_
+- Add a bandwidth limit to SFTP transfers
+
+  The transfer window gains a Limit KiB/s field (0 means none). The limit is carried by the transfer context and shared by every file of one transfer, so a big upload no longer starves the terminal sessions on a slow uplink.
+
+  - `internal/protocol/ssh/files.go`
+  - `internal/protocol/ssh/ratelimit.go`
+  - `internal/protocol/ssh/ratelimit_test.go`
+  - `internal/protocol/ssh/ssh.go`
+  - `internal/protocol/ssh/transfer_concurrency_test.go`
+  - `internal/protocol/ssh/verify.go`
+  - `internal/protocol/ssh/verify_test.go`
+  - `internal/ui/remote_files.go`
+  - `internal/ui/remote_files_test.go`
+  - _2026-12-01 21:40:11 UTC — claude-code_
+- Add an optional SHA-256 check after SFTP transfers
+
+  The transfer window gains a Verify SHA-256 checkbox. After each copy the local file is hashed and compared with sha256sum run on the server, so nothing is read back over the network; a mismatch fails the transfer and a server without sha256sum only logs a warning.
+
+  - `internal/protocol/ssh/files.go`
+  - `internal/protocol/ssh/ratelimit.go`
+  - `internal/protocol/ssh/ratelimit_test.go`
+  - `internal/protocol/ssh/ssh.go`
+  - `internal/protocol/ssh/transfer_concurrency_test.go`
+  - `internal/protocol/ssh/verify.go`
+  - `internal/protocol/ssh/verify_test.go`
+  - `internal/ui/remote_files.go`
+  - `internal/ui/remote_files_test.go`
+  - _2026-12-01 21:40:11 UTC — claude-code_
+- Remove the incomplete file when an SFTP copy fails or is cancelled
+
+  A failed or cancelled upload or download now deletes the half-written destination file and says so in the error, so an incomplete file is never mistaken for a good one.
+
+  - `internal/protocol/ssh/files.go`
+  - `internal/protocol/ssh/ratelimit.go`
+  - `internal/protocol/ssh/ratelimit_test.go`
+  - `internal/protocol/ssh/ssh.go`
+  - `internal/protocol/ssh/transfer_concurrency_test.go`
+  - `internal/protocol/ssh/verify.go`
+  - `internal/protocol/ssh/verify_test.go`
+  - `internal/ui/remote_files.go`
+  - `internal/ui/remote_files_test.go`
+  - _2026-12-01 21:40:11 UTC — claude-code_
+- Send SSH keepalive probes on every connection
+
+  Idle SSH connections are probed every 30 seconds with keepalive@openssh.com, which keeps NAT and firewall entries alive and closes a dead connection instead of leaving it hanging.
+
+  - `internal/protocol/ssh/files.go`
+  - `internal/protocol/ssh/ratelimit.go`
+  - `internal/protocol/ssh/ratelimit_test.go`
+  - `internal/protocol/ssh/ssh.go`
+  - `internal/protocol/ssh/transfer_concurrency_test.go`
+  - `internal/protocol/ssh/verify.go`
+  - `internal/protocol/ssh/verify_test.go`
+  - `internal/ui/remote_files.go`
+  - `internal/ui/remote_files_test.go`
+  - _2026-12-01 21:40:11 UTC — claude-code_
+- Close an SSH connection that stops answering keepalives
+
+  Keepalive probes now run every 15 s with a 15 s reply timeout and the connection is closed after three misses, so a transfer on a stalled flow fails with an error in about 45 s instead of hanging until TCP gives up.
+
+  - `internal/protocol/ssh/files.go`
+  - `internal/protocol/ssh/keepalive_test.go`
+  - `internal/protocol/ssh/ratelimit.go`
+  - `internal/protocol/ssh/ratelimit_test.go`
+  - `internal/protocol/ssh/ssh.go`
+  - `internal/protocol/ssh/transfer_concurrency_test.go`
+  - `internal/protocol/ssh/verify.go`
+  - `internal/protocol/ssh/verify_test.go`
+  - `internal/ui/remote_files.go`
+  - `internal/ui/remote_files_test.go`
+  - _2026-12-01 21:43:00 UTC — claude-code_
+- List remote directories off the UI thread
+
+  The remote file pane listed the SFTP host on the UI thread, so after a transfer was cancelled or failed on a stalled connection the refresh blocked forever and froze the whole window. Remote listings now run in a goroutine and only the latest answer updates the pane.
+
+  - `internal/protocol/ssh/files.go`
+  - `internal/protocol/ssh/keepalive_test.go`
+  - `internal/protocol/ssh/ratelimit.go`
+  - `internal/protocol/ssh/ratelimit_test.go`
+  - `internal/protocol/ssh/ssh.go`
+  - `internal/protocol/ssh/transfer_concurrency_test.go`
+  - `internal/protocol/ssh/verify.go`
+  - `internal/protocol/ssh/verify_test.go`
+  - `internal/ui/filepane.go`
+  - `internal/ui/filepane_test.go`
+  - `internal/ui/remote_files.go`
+  - `internal/ui/remote_files_test.go`
+  - _2026-12-01 21:46:51 UTC — claude-code_
 
 ## 2026-11-22
 

@@ -223,3 +223,52 @@ func TestChipText_WithAndWithoutSummary(t *testing.T) {
 		t.Errorf("chipText = %q, want the summary", got)
 	}
 }
+
+func TestFormatDuration_Ranges_UsesCoarseUnits(t *testing.T) {
+	cases := map[time.Duration]string{
+		200 * time.Millisecond:         "<1 s",
+		45 * time.Second:               "45 s",
+		9*time.Minute + 10*time.Second: "9 min",
+		2*time.Hour + 5*time.Minute:    "2 h 5 min",
+	}
+	for input, want := range cases {
+		if got := formatDuration(input); got != want {
+			t.Errorf("formatDuration(%v) = %q, want %q", input, got, want)
+		}
+	}
+}
+
+func TestEtaSuffix_RemainingBytesOverRate_ReturnsTimeLeft(t *testing.T) {
+	got := etaSuffix(1<<20, 11<<20, 1<<20) // 10 MiB left at 1 MiB/s
+	if got != " - 10 s left" {
+		t.Errorf("etaSuffix = %q, want 10 s left", got)
+	}
+}
+
+func TestEtaSuffix_NoRateUnknownTotalOrDone_IsEmpty(t *testing.T) {
+	for name, got := range map[string]string{
+		"no rate":       etaSuffix(10, 100, 0),
+		"unknown total": etaSuffix(10, 0, 5),
+		"complete":      etaSuffix(100, 100, 5),
+	} {
+		if got != "" {
+			t.Errorf("%s: etaSuffix = %q, want empty", name, got)
+		}
+	}
+}
+
+func TestParseRateLimit_Text_ConvertsKiBToBytes(t *testing.T) {
+	cases := map[string]int64{"": 0, "0": 0, "abc": 0, "-5": 0, " 512 ": 512 * 1024, "1024": 1 << 20}
+	for input, want := range cases {
+		if got := parseRateLimit(input); got != want {
+			t.Errorf("parseRateLimit(%q) = %d, want %d", input, got, want)
+		}
+	}
+}
+
+func TestRemoteBrowser_NoWidgets_VerifyOffAndUnlimited(t *testing.T) {
+	browser := &remoteBrowser{}
+	if browser.verifyEnabled() || browser.rateLimit() != 0 {
+		t.Fatal("a browser without the controls must verify nothing and not limit")
+	}
+}

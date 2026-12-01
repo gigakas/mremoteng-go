@@ -3,6 +3,7 @@ package ssh
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -68,5 +69,41 @@ func TestUploadDownload_ConcurrentClientLargeFile_CompletesWithoutHanging(t *tes
 	got, _ := os.ReadFile(filepath.Join(root, "big.bin"))
 	if !bytes.Equal(got, data) {
 		t.Fatal("content differs")
+	}
+}
+
+func TestUploadFile_CancelledMidway_RemovesTheIncompleteRemoteFile(t *testing.T) {
+	root := t.TempDir()
+	local := filepath.Join(t.TempDir(), "big.bin")
+	if err := os.WriteFile(local, bytes.Repeat([]byte("x"), 8<<20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client := newConcurrentSFTP(t, root)
+	ctx, cancel := context.WithTimeout(WithRateLimit(context.Background(), 2<<20), 300*time.Millisecond)
+	defer cancel()
+	err := uploadFile(ctx, client, local, filepath.Join(root, "big.bin"), nil)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(root, "big.bin")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("incomplete remote file still exists (stat err = %v)", statErr)
+	}
+}
+
+func TestDownloadFile_CancelledMidway_RemovesTheIncompleteLocalFile(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "big.bin"), bytes.Repeat([]byte("x"), 8<<20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client := newConcurrentSFTP(t, root)
+	target := filepath.Join(t.TempDir(), "big.bin")
+	ctx, cancel := context.WithTimeout(WithRateLimit(context.Background(), 2<<20), 300*time.Millisecond)
+	defer cancel()
+	err := downloadFile(ctx, client, filepath.Join(root, "big.bin"), target, nil)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+	}
+	if _, statErr := os.Stat(target); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("incomplete local file still exists (stat err = %v)", statErr)
 	}
 }

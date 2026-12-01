@@ -2,6 +2,7 @@ package ssh
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -237,16 +238,16 @@ func uploadFile(ctx context.Context, client *sftp.Client, localPath, remotePath 
 	// ReadFromWithConcurrency (not io.Copy or ReadFrom) is required: ReadFrom
 	// only goes concurrent when the reader exposes its size, which the progress
 	// and cancel wrappers hide, so it would silently fall back to serial writes.
-	reader := io.Reader(cancelableReader{ctx: ctx, reader: source})
+	reader := io.Reader(cancelableReader{ctx: ctx, reader: source, limit: limiterFrom(ctx)})
 	if progress != nil {
 		reader = &progressReader{reader: reader, total: info.Size(), progress: progress}
 	}
 	if _, err := destination.ReadFromWithConcurrency(reader, uploadConcurrency); err != nil {
 		_ = destination.Close()
-		return fmt.Errorf("transfer: write %s: %w", remotePath, err)
+		return fmt.Errorf("transfer: write %s: %w%s", remotePath, err, partialNote(client.Remove(remotePath)))
 	}
 	if err := destination.Close(); err != nil {
-		return fmt.Errorf("transfer: close %s: %w", remotePath, err)
+		return fmt.Errorf("transfer: close %s: %w%s", remotePath, err, partialNote(client.Remove(remotePath)))
 	}
 	return nil
 }
@@ -270,16 +271,16 @@ func downloadFile(ctx context.Context, client *sftp.Client, remotePath, localPat
 	}
 
 	// WriteTo (not io.Copy) lets pkg/sftp pipeline concurrent read requests.
-	writer := io.Writer(cancelableWriter{ctx: ctx, writer: destination})
+	writer := io.Writer(cancelableWriter{ctx: ctx, writer: destination, limit: limiterFrom(ctx)})
 	if progress != nil {
 		writer = &progressWriter{writer: writer, total: info.Size(), progress: progress}
 	}
 	if _, err := source.WriteTo(writer); err != nil {
 		_ = destination.Close()
-		return fmt.Errorf("transfer: write %s: %w", localPath, err)
+		return fmt.Errorf("transfer: write %s: %w%s", localPath, err, partialNote(os.Remove(localPath)))
 	}
 	if err := destination.Close(); err != nil {
-		return fmt.Errorf("transfer: close %s: %w", localPath, err)
+		return fmt.Errorf("transfer: close %s: %w%s", localPath, err, partialNote(os.Remove(localPath)))
 	}
 	return nil
 }
@@ -403,13 +404,18 @@ func downloadTree(ctx context.Context, client *sftp.Client, remoteDir, localDir 
 type cancelableReader struct {
 	ctx    context.Context
 	reader io.Reader
+	limit  *rateLimiter
 }
 
 func (c cancelableReader) Read(p []byte) (int, error) {
 	if err := c.ctx.Err(); err != nil {
 		return 0, err
 	}
-	return c.reader.Read(p)
+	n, err := c.reader.Read(p)
+	if waitErr := c.limit.wait(c.ctx, n); waitErr != nil {
+		return n, waitErr
+	}
+	return n, err
 }
 
 // progressInterval caps how often the progress callback fires, so a fast
@@ -470,13 +476,27 @@ func (r *progressReader) Read(p []byte) (int, error) {
 type cancelableWriter struct {
 	ctx    context.Context
 	writer io.Writer
+	limit  *rateLimiter
 }
 
 func (c cancelableWriter) Write(p []byte) (int, error) {
 	if err := c.ctx.Err(); err != nil {
 		return 0, err
 	}
-	return c.writer.Write(p)
+	n, err := c.writer.Write(p)
+	if waitErr := c.limit.wait(c.ctx, n); waitErr != nil {
+		return n, waitErr
+	}
+	return n, err
+}
+
+// partialNote tells the user what became of the incomplete file after a failed
+// copy: it is removed, so a half-written file is never mistaken for a good one.
+func partialNote(removeErr error) string {
+	if removeErr == nil || errors.Is(removeErr, os.ErrNotExist) {
+		return " (incomplete file removed)"
+	}
+	return " (could not remove the incomplete file: " + removeErr.Error() + ")"
 }
 
 // uploadConcurrency is how many write requests one upload keeps in flight.

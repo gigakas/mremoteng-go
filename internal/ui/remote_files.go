@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -113,6 +114,8 @@ type remoteBrowser struct {
 	log      []string
 	popup    *modal
 	content  fyne.CanvasObject
+	verify   *widget.Check
+	limit    *widget.Entry
 	chip     *widget.Button
 	hidden   bool
 	summary  string
@@ -131,6 +134,10 @@ func (b *remoteBrowser) show() {
 
 	closeButton := widget.NewButton("Close", b.close)
 	minimizeButton := widget.NewButton("Minimize", b.minimize)
+	b.verify = widget.NewCheck("Verify SHA-256", nil)
+	b.limit = widget.NewEntry()
+	b.limit.SetPlaceHolder("0")
+	limitBox := container.NewGridWrap(fyne.NewSize(80, b.limit.MinSize().Height), b.limit)
 
 	panes := container.NewHSplit(b.local.content(), b.remote.content())
 	panes.SetOffset(0.5)
@@ -139,7 +146,7 @@ func (b *remoteBrowser) show() {
 		nil,
 		container.NewVBox(widget.NewSeparator(),
 			container.NewBorder(nil, nil, nil, b.stop, b.progress),
-			logScroll, b.status, container.NewHBox(closeButton, minimizeButton)),
+			logScroll, b.status, container.NewHBox(closeButton, minimizeButton, b.verify, widget.NewLabel("Limit KiB/s (0 = none):"), limitBox)),
 		nil, nil,
 		panes,
 	)
@@ -168,9 +175,13 @@ func (b *remoteBrowser) uploadSelected() {
 		b.status.SetText("Select a file or folder on the left to upload it.")
 		return
 	}
-	files, remoteDir := b.files, b.remote.dir
+	files, remoteDir, verify := b.files, b.remote.dir, b.verifyEnabled()
 	b.transferMany("Uploading", entries, func(ctx context.Context, entry fileEntry, progress sshclient.TransferProgress) error {
-		return files.Upload(ctx, entry.Path, sshclient.JoinRemote(remoteDir, entry.Name), progress)
+		remote := sshclient.JoinRemote(remoteDir, entry.Name)
+		if err := files.Upload(ctx, entry.Path, remote, progress); err != nil {
+			return err
+		}
+		return b.verifyCopy(ctx, files, entry, entry.Path, remote, verify)
 	})
 }
 
@@ -182,9 +193,13 @@ func (b *remoteBrowser) downloadSelected() {
 		b.status.SetText("Select a file or folder on the right to download it.")
 		return
 	}
-	files, localDir := b.files, b.local.dir
+	files, localDir, verify := b.files, b.local.dir, b.verifyEnabled()
 	b.transferMany("Downloading", entries, func(ctx context.Context, entry fileEntry, progress sshclient.TransferProgress) error {
-		return files.Download(ctx, entry.Path, filepath.Join(localDir, entry.Name), progress)
+		local := filepath.Join(localDir, entry.Name)
+		if err := files.Download(ctx, entry.Path, local, progress); err != nil {
+			return err
+		}
+		return b.verifyCopy(ctx, files, entry, local, entry.Path, verify)
 	})
 }
 
@@ -192,7 +207,7 @@ func (b *remoteBrowser) downloadSelected() {
 // and the status bar. Both panes are re-listed afterwards, so the copied file
 // appears without a manual refresh.
 func (b *remoteBrowser) transfer(label string, run func(context.Context, sshclient.TransferProgress) error) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(sshclient.WithRateLimit(context.Background(), b.rateLimit()))
 	b.cancel = cancel
 	b.startProgress(label)
 	go func() {
@@ -202,7 +217,7 @@ func (b *remoteBrowser) transfer(label string, run func(context.Context, sshclie
 			rate := meter.observe(done, time.Now())
 			runOnUI(func() {
 				b.setProgress(done, total)
-				line := progressText(label, done, total) + speedSuffix(rate)
+				line := progressText(label, done, total) + speedSuffix(rate) + etaSuffix(done, total, rate)
 				b.status.SetText(line)
 				b.setSummary(line)
 			})
@@ -482,6 +497,31 @@ func speedSuffix(rate float64) string {
 	return " - " + formatSize(int64(rate)) + "/s"
 }
 
+// etaSuffix estimates the time left from the current rate. It stays silent until
+// there is a rate and a known total, and once the transfer is complete.
+func etaSuffix(done, total int64, rate float64) string {
+	if rate <= 0 || total <= 0 || done >= total {
+		return ""
+	}
+	return " - " + formatDuration(time.Duration(float64(total-done)/rate*float64(time.Second))) + " left"
+}
+
+// formatDuration renders a remaining time coarsely: seconds under a minute,
+// minutes under an hour, then hours and minutes.
+func formatDuration(d time.Duration) string {
+	seconds := int64(d.Round(time.Second) / time.Second)
+	switch {
+	case seconds < 1:
+		return "<1 s"
+	case seconds < 60:
+		return fmt.Sprintf("%d s", seconds)
+	case seconds < 3600:
+		return fmt.Sprintf("%d min", (seconds+30)/60)
+	default:
+		return fmt.Sprintf("%d h %d min", seconds/3600, seconds%3600/60)
+	}
+}
+
 // describeSelection says what the transfer buttons would move, so a click on a
 // row is visibly a selection and not a silent no-op.
 func (b *remoteBrowser) describeSelection(side string, entries []fileEntry) {
@@ -525,6 +565,52 @@ func (b *remoteBrowser) close() {
 	// Closing an SSH session writes a disconnect and waits for the socket, which
 	// on a remote host is long enough to freeze the window behind it.
 	go func() { _ = files.Close() }()
+}
+
+// verifyEnabled reports whether the user asked for a checksum after each copy.
+func (b *remoteBrowser) verifyEnabled() bool {
+	return b.verify != nil && b.verify.Checked
+}
+
+// rateLimit reads the limit field as bytes per second; empty, zero or invalid
+// text means unlimited.
+func (b *remoteBrowser) rateLimit() int64 {
+	if b.limit == nil {
+		return 0
+	}
+	return parseRateLimit(b.limit.Text)
+}
+
+// parseRateLimit converts a KiB/s text into bytes per second.
+func parseRateLimit(text string) int64 {
+	kib, err := strconv.ParseInt(strings.TrimSpace(text), 10, 64)
+	if err != nil || kib <= 0 {
+		return 0
+	}
+	return kib * 1024
+}
+
+// verifyCopy compares the checksums of a finished copy when requested. A server
+// without sha256sum only logs a warning; a mismatch fails the transfer.
+func (b *remoteBrowser) verifyCopy(ctx context.Context, files *sshclient.RemoteFiles, entry fileEntry, local, remote string, enabled bool) error {
+	if !enabled {
+		return nil
+	}
+	runOnUI(func() { b.status.SetText("Verifying " + entry.Name + " ...") })
+	report, err := files.Verify(ctx, local, remote)
+	switch {
+	case errors.Is(err, sshclient.ErrVerifyUnavailable):
+		runOnUI(func() { b.logf("warn", "checksum skipped: the server has no sha256sum") })
+		return nil
+	case err != nil:
+		return fmt.Errorf("verify %s: %w", entry.Name, err)
+	case !report.OK():
+		return fmt.Errorf("checksum mismatch in %d file(s), first: %s", len(report.Mismatched), report.Mismatched[0])
+	}
+	runOnUI(func() {
+		b.logf("info", fmt.Sprintf("%s verified: SHA-256 matches (%d file(s), %s)", entry.Name, report.Files, formatSize(report.Bytes)))
+	})
+	return nil
 }
 
 // minimize hides the window but keeps the SFTP session and any running copy

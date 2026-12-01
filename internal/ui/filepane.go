@@ -120,6 +120,9 @@ type remoteSource struct {
 
 func (r remoteSource) Title() string { return r.host }
 
+// background tells the pane to list the remote host off the UI thread.
+func (remoteSource) background() bool { return true }
+
 func (r remoteSource) Initial() (string, error) { return r.files.WorkingDir() }
 
 func (r remoteSource) List(dir string) ([]fileEntry, error) {
@@ -174,6 +177,7 @@ type filePane struct {
 	filterText string
 	selected   map[int]bool
 	anchor     int
+	navigation int // counts background listings, so stale answers can be ignored
 	order      sortKey
 	descending bool
 
@@ -262,7 +266,38 @@ func (p *filePane) navigate(dir string) {
 	if dir == "" {
 		dir = p.dir
 	}
+	if background, ok := p.source.(backgroundSource); ok && background.background() {
+		p.navigateInBackground(dir)
+		return
+	}
 	entries, err := p.source.List(dir)
+	p.showListing(dir, entries, err)
+}
+
+// backgroundSource marks a source whose List can block on the network. Listing
+// it on the UI thread would freeze the whole window as soon as the connection
+// stalls, so the pane lists it in a goroutine instead.
+type backgroundSource interface{ background() bool }
+
+// navigateInBackground lists dir off the UI thread. Only the latest request may
+// update the pane: a slow, stale answer must not overwrite a newer directory.
+func (p *filePane) navigateInBackground(dir string) {
+	p.navigation++
+	current := p.navigation
+	p.status.SetText("Loading " + dir + " ...")
+	go func() {
+		entries, err := p.source.List(dir)
+		runOnUI(func() {
+			if current != p.navigation {
+				return
+			}
+			p.showListing(dir, entries, err)
+		})
+	}()
+}
+
+// showListing applies the outcome of listing dir.
+func (p *filePane) showListing(dir string, entries []fileEntry, err error) {
 	if err != nil {
 		p.status.SetText("Could not list " + dir + ": " + err.Error())
 		return
