@@ -157,3 +157,31 @@ func TestModal_Hide_ReturnsTheKeyboardToThePreviousObject(t *testing.T) {
 		t.Error("the remembered focus was not cleared")
 	}
 }
+
+func TestSpeedMeter_SteadyTransfer_ReportsBytesPerSecond(t *testing.T) {
+	meter := &speedMeter{}
+	start := time.Unix(1000, 0)
+	meter.observe(0, start)
+	rate := meter.observe(1<<20, start.Add(time.Second))
+	if rate < 1<<19 || rate > 2<<20 {
+		t.Fatalf("rate = %v, want about 1 MiB/s", rate)
+	}
+	if got := speedSuffix(rate); !strings.Contains(got, "/s") {
+		t.Errorf("speedSuffix = %q, want a /s rate", got)
+	}
+}
+
+func TestSpeedMeter_CountGoesBackwards_TreatsItAsFreshBytes(t *testing.T) {
+	meter := &speedMeter{}
+	start := time.Unix(1000, 0)
+	meter.observe(5<<20, start)
+	if rate := meter.observe(1<<20, start.Add(time.Second)); rate <= 0 {
+		t.Fatalf("rate = %v, want positive after the count restarts", rate)
+	}
+}
+
+func TestSpeedSuffix_NoRate_IsEmpty(t *testing.T) {
+	if got := speedSuffix(0); got != "" {
+		t.Errorf("speedSuffix(0) = %q, want empty", got)
+	}
+}

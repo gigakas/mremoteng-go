@@ -16,6 +16,13 @@
 
   - `VERSION`
   - _2026-12-01 20:13:58 UTC — claude-code_
+- Show the transfer speed in the SFTP progress line
+
+  The remote file browser now appends a smoothed bytes-per-second rate to the status line while uploading or downloading.
+
+  - `internal/ui/remote_files.go`
+  - `internal/ui/remote_files_test.go`
+  - _2026-12-01 20:24:54 UTC — claude-code_
 
 ## 2026-11-22
 

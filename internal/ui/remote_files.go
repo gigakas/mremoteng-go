@@ -191,10 +191,12 @@ func (b *remoteBrowser) transfer(label string, run func(context.Context, sshclie
 	b.startProgress(label)
 	go func() {
 		defer cancel()
+		meter := &speedMeter{}
 		progress := func(done, total int64) {
+			rate := meter.observe(done, time.Now())
 			runOnUI(func() {
 				b.setProgress(done, total)
-				b.status.SetText(progressText(label, done, total))
+				b.status.SetText(progressText(label, done, total) + speedSuffix(rate))
 			})
 		}
 		err := run(ctx, progress)
@@ -428,6 +430,47 @@ func progressText(label string, done, total int64) string {
 		return fmt.Sprintf("%s: %s", label, formatSize(done))
 	}
 	return fmt.Sprintf("%s: %s of %s (%d%%)", label, formatSize(done), formatSize(total), done*100/total)
+}
+
+// speedMeter turns the cumulative byte counts a transfer reports into a smoothed
+// bytes-per-second rate. A count that goes backwards (the next item of a queue
+// starting from zero) is read as that many fresh bytes.
+type speedMeter struct {
+	lastDone int64
+	lastAt   time.Time
+	rate     float64
+}
+
+// observe records the byte count at now and returns the smoothed rate.
+func (m *speedMeter) observe(done int64, now time.Time) float64 {
+	if m.lastAt.IsZero() {
+		m.lastDone, m.lastAt = done, now
+		return 0
+	}
+	elapsed := now.Sub(m.lastAt).Seconds()
+	if elapsed < 0.25 {
+		return m.rate
+	}
+	delta := done - m.lastDone
+	if delta < 0 {
+		delta = done
+	}
+	instant := float64(delta) / elapsed
+	if m.rate == 0 {
+		m.rate = instant
+	} else {
+		m.rate = 0.7*m.rate + 0.3*instant
+	}
+	m.lastDone, m.lastAt = done, now
+	return m.rate
+}
+
+// speedSuffix formats a rate for the status line; no rate yet shows nothing.
+func speedSuffix(rate float64) string {
+	if rate <= 0 {
+		return ""
+	}
+	return " - " + formatSize(int64(rate)) + "/s"
 }
 
 // describeSelection says what the transfer buttons would move, so a click on a
