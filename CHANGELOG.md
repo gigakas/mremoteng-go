@@ -31,6 +31,12 @@
   - `internal/ui/remote_files_test.go`
   - `internal/ui/shell.go`
   - _2026-12-01 20:36:11 UTC — claude-code_
+- Release 0.6.7-linux-preview
+
+  Bump the version for the preview that adds the transfer speed readout and the minimizable SFTP transfer window on top of the faster concurrent transfers.
+
+  - `VERSION`
+  - _2026-12-01 20:39:26 UTC — claude-code_
 
 ## 2026-11-22
 
