@@ -10,6 +10,12 @@
   - `internal/protocol/ssh/files.go`
   - `internal/protocol/ssh/files_test.go`
   - _2026-12-01 20:01:14 UTC — claude-code_
+- Release 0.6.6-linux-preview
+
+  Bump the version for the preview that carries the faster SFTP transfers: concurrent requests through ReadFrom/WriteTo and throttled progress updates.
+
+  - `VERSION`
+  - _2026-12-01 20:13:58 UTC — claude-code_
 
 ## 2026-11-22
 
