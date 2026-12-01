@@ -4,6 +4,13 @@
 <!-- Source: fragments in changelog.d/*.md -->
 <!-- Regenerate: make changelog  (or: go run ./cmd/changelog compile) -->
 
+## 2026-12-01
+
+- Speed up SFTP transfers with concurrent requests and throttled progress
+  - `internal/protocol/ssh/files.go`
+  - `internal/protocol/ssh/files_test.go`
+  - _2026-12-01 20:01:14 UTC — claude-code_
+
 ## 2026-11-22
 
 - Forward the terminal wheel to full-screen programs

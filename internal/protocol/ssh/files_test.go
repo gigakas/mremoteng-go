@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -444,5 +445,27 @@ func TestRename_MissingSource_ReturnsError(t *testing.T) {
 
 	if err := renameRemote(client, filepath.Join(root, "absent.txt"), filepath.Join(root, "x.txt")); err == nil {
 		t.Fatal("renaming a missing file was accepted")
+	}
+}
+
+func TestProgressWriter_BurstOfWrites_ReportsOnlyThrottledAndFinal(t *testing.T) {
+	calls := 0
+	var last int64
+	writer := &progressWriter{
+		writer: io.Discard,
+		total:  100,
+		progress: func(done, _ int64) {
+			calls++
+			last = done
+		},
+	}
+	for i := 0; i < 100; i++ {
+		_, _ = writer.Write([]byte{1})
+	}
+	if calls >= 100 {
+		t.Fatalf("progress fired %d times, want it throttled", calls)
+	}
+	if last != 100 {
+		t.Fatalf("last reported = %d, want 100", last)
 	}
 }

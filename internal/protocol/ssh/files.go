@@ -44,7 +44,7 @@ func OpenRemoteFiles(target Target, options Options) (*RemoteFiles, Result, erro
 	if err != nil {
 		return nil, Result{}, err
 	}
-	sftpClient, err := sftp.NewClient(client)
+	sftpClient, err := sftp.NewClient(client, clientOptions()...)
 	if err != nil {
 		_ = client.Close()
 		return nil, Result{}, fmt.Errorf("ssh: start sftp: %w", err)
@@ -234,11 +234,12 @@ func uploadFile(ctx context.Context, client *sftp.Client, localPath, remotePath 
 		return fmt.Errorf("transfer: create %s: %w", remotePath, err)
 	}
 
-	writer := io.Writer(destination)
+	// ReadFrom (not io.Copy) lets pkg/sftp pipeline concurrent write requests.
+	reader := io.Reader(cancelableReader{ctx: ctx, reader: source})
 	if progress != nil {
-		writer = &progressWriter{writer: destination, total: info.Size(), progress: progress}
+		reader = &progressReader{reader: reader, total: info.Size(), progress: progress}
 	}
-	if _, err := io.Copy(writer, cancelableReader{ctx: ctx, reader: source}); err != nil {
+	if _, err := destination.ReadFrom(reader); err != nil {
 		_ = destination.Close()
 		return fmt.Errorf("transfer: write %s: %w", remotePath, err)
 	}
@@ -266,11 +267,12 @@ func downloadFile(ctx context.Context, client *sftp.Client, remotePath, localPat
 		return fmt.Errorf("transfer: create %s: %w", localPath, err)
 	}
 
-	writer := io.Writer(destination)
+	// WriteTo (not io.Copy) lets pkg/sftp pipeline concurrent read requests.
+	writer := io.Writer(cancelableWriter{ctx: ctx, writer: destination})
 	if progress != nil {
-		writer = &progressWriter{writer: destination, total: info.Size(), progress: progress}
+		writer = &progressWriter{writer: writer, total: info.Size(), progress: progress}
 	}
-	if _, err := io.Copy(writer, cancelableReader{ctx: ctx, reader: source}); err != nil {
+	if _, err := source.WriteTo(writer); err != nil {
 		_ = destination.Close()
 		return fmt.Errorf("transfer: write %s: %w", localPath, err)
 	}
@@ -408,19 +410,80 @@ func (c cancelableReader) Read(p []byte) (int, error) {
 	return c.reader.Read(p)
 }
 
-// progressWriter reports the running byte count after every write.
+// progressInterval caps how often the progress callback fires, so a fast
+// transfer does not flood the UI thread with one update per packet.
+const progressInterval = 100 * time.Millisecond
+
+// throttle reports done/total at most every progressInterval and always when
+// the transfer completes.
+type throttle struct {
+	last     time.Time
+	progress TransferProgress
+}
+
+func (t *throttle) report(done, total int64) {
+	now := time.Now()
+	if done < total && now.Sub(t.last) < progressInterval {
+		return
+	}
+	t.last = now
+	t.progress(done, total)
+}
+
+// progressWriter reports the running byte count as data is written.
 type progressWriter struct {
 	writer   io.Writer
 	done     int64
 	total    int64
 	progress TransferProgress
+	throttle throttle
 }
 
 func (w *progressWriter) Write(p []byte) (int, error) {
 	n, err := w.writer.Write(p)
 	w.done += int64(n)
-	w.progress(w.done, w.total)
+	w.throttle.progress = w.progress
+	w.throttle.report(w.done, w.total)
 	return n, err
+}
+
+// progressReader reports the running byte count as data is read.
+type progressReader struct {
+	reader   io.Reader
+	done     int64
+	total    int64
+	progress TransferProgress
+	throttle throttle
+}
+
+func (r *progressReader) Read(p []byte) (int, error) {
+	n, err := r.reader.Read(p)
+	r.done += int64(n)
+	r.throttle.progress = r.progress
+	r.throttle.report(r.done, r.total)
+	return n, err
+}
+
+// cancelableWriter stops writing once the context is done.
+type cancelableWriter struct {
+	ctx    context.Context
+	writer io.Writer
+}
+
+func (c cancelableWriter) Write(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.writer.Write(p)
+}
+
+// clientOptions tunes SFTP throughput: many 32 KB requests in
+// flight hide the round-trip latency that a serial copy pays per packet.
+func clientOptions() []sftp.ClientOption {
+	return []sftp.ClientOption{
+		sftp.UseConcurrentWrites(true),
+		sftp.MaxConcurrentRequestsPerFile(64),
+	}
 }
 
 // ParentDir returns the directory above remotePath, stopping at the root.
