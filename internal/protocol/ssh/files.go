@@ -480,7 +480,10 @@ func (c cancelableWriter) Write(p []byte) (int, error) {
 }
 
 // uploadConcurrency is how many write requests one upload keeps in flight.
-const uploadConcurrency = 64
+// Sixteen 32 KB requests (512 KB) cover the bandwidth-delay product of a slow
+// uplink several times over; more only queues data in the router and the
+// socket, which inflates latency and can stall the transfer.
+const uploadConcurrency = 16
 
 // clientOptions tunes SFTP throughput: many 32 KB requests in
 // flight hide the round-trip latency that a serial copy pays per packet.
