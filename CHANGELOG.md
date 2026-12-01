@@ -151,6 +151,12 @@
   - `internal/ui/remote_files.go`
   - `internal/ui/remote_files_test.go`
   - _2026-12-01 21:46:51 UTC — claude-code_
+- Release 0.6.9-linux-preview
+
+  Bump the version for the preview with the estimated time left, the bandwidth limit, the optional SHA-256 check, keepalives that close a dead connection and non-blocking remote listings.
+
+  - `VERSION`
+  - _2026-12-01 21:48:10 UTC — claude-code_
 
 ## 2026-11-22
 
