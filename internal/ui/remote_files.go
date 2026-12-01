@@ -112,6 +112,10 @@ type remoteBrowser struct {
 	logBox   *fyne.Container
 	log      []string
 	popup    *modal
+	content  fyne.CanvasObject
+	chip     *widget.Button
+	hidden   bool
+	summary  string
 }
 
 func (b *remoteBrowser) show() {
@@ -126,6 +130,7 @@ func (b *remoteBrowser) show() {
 	logScroll.SetMinSize(fyne.NewSize(200, 84))
 
 	closeButton := widget.NewButton("Close", b.close)
+	minimizeButton := widget.NewButton("Minimize", b.minimize)
 
 	panes := container.NewHSplit(b.local.content(), b.remote.content())
 	panes.SetOffset(0.5)
@@ -134,7 +139,7 @@ func (b *remoteBrowser) show() {
 		nil,
 		container.NewVBox(widget.NewSeparator(),
 			container.NewBorder(nil, nil, nil, b.stop, b.progress),
-			logScroll, b.status, container.NewHBox(closeButton)),
+			logScroll, b.status, container.NewHBox(closeButton, minimizeButton)),
 		nil, nil,
 		panes,
 	)
@@ -149,6 +154,7 @@ func (b *remoteBrowser) show() {
 	b.local.onRename = func(entries []fileEntry) { b.renameEntry(b.local, entries, "Local") }
 	b.remote.onRename = func(entries []fileEntry) { b.renameEntry(b.remote, entries, "Remote") }
 
+	b.content = content
 	b.popup = b.screen.showModal(content, fyne.NewSize(1000, 620))
 	b.local.start()
 	b.remote.start()
@@ -196,12 +202,15 @@ func (b *remoteBrowser) transfer(label string, run func(context.Context, sshclie
 			rate := meter.observe(done, time.Now())
 			runOnUI(func() {
 				b.setProgress(done, total)
-				b.status.SetText(progressText(label, done, total) + speedSuffix(rate))
+				line := progressText(label, done, total) + speedSuffix(rate)
+				b.status.SetText(line)
+				b.setSummary(line)
 			})
 		}
 		err := run(ctx, progress)
 		runOnUI(func() {
 			b.cancel = nil
+			defer func() { b.setSummary(b.status.Text) }()
 			if errors.Is(err, context.Canceled) {
 				b.finishProgress()
 				b.status.SetText(label + " cancelled.")
@@ -499,6 +508,7 @@ func (b *remoteBrowser) describeSelection(side string, entries []fileEntry) {
 }
 
 func (b *remoteBrowser) close() {
+	b.removeChip()
 	if b.cancel != nil {
 		b.cancel()
 		b.cancel = nil
@@ -515,6 +525,59 @@ func (b *remoteBrowser) close() {
 	// Closing an SSH session writes a disconnect and waits for the socket, which
 	// on a remote host is long enough to freeze the window behind it.
 	go func() { _ = files.Close() }()
+}
+
+// minimize hides the window but keeps the SFTP session and any running copy
+// alive, leaving a button in the status bar that brings it back. The terminal
+// underneath is usable again while the transfer carries on.
+func (b *remoteBrowser) minimize() {
+	if b.popup == nil || b.hidden {
+		return
+	}
+	b.hidden = true
+	b.popup.Hide()
+	b.popup = nil
+	if b.chip == nil {
+		b.chip = widget.NewButtonWithIcon("", theme.DownloadIcon(), b.restore)
+	}
+	b.chip.SetText(chipText(b.host, b.summary))
+	b.screen.transferChips.Add(b.chip)
+	b.screen.transferChips.Refresh()
+}
+
+// restore brings a minimized window back.
+func (b *remoteBrowser) restore() {
+	if !b.hidden || b.files == nil {
+		return
+	}
+	b.hidden = false
+	b.removeChip()
+	b.popup = b.screen.showModal(b.content, fyne.NewSize(1000, 620))
+}
+
+// removeChip takes the restore button out of the status bar.
+func (b *remoteBrowser) removeChip() {
+	if b.chip == nil || b.screen == nil || b.screen.transferChips == nil {
+		return
+	}
+	b.screen.transferChips.Remove(b.chip)
+	b.screen.transferChips.Refresh()
+}
+
+// setSummary remembers the latest status line and mirrors it on the chip.
+func (b *remoteBrowser) setSummary(line string) {
+	b.summary = line
+	if b.hidden && b.chip != nil {
+		b.chip.SetText(chipText(b.host, line))
+	}
+}
+
+// chipText is the compact label of a minimized transfer window.
+func chipText(host, summary string) string {
+	if summary == "" {
+		return "Files: " + host
+	}
+	return "Files " + host + " - " + summary
 }
 
 // formatSize renders a byte count for the list and the progress line.

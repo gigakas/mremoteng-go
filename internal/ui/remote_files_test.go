@@ -1,6 +1,7 @@
 package ui
 
 import (
+	sshclient "github.com/mRemoteNG/mremoteng-go/internal/protocol/ssh"
 	"strings"
 	"testing"
 	"time"
@@ -183,5 +184,42 @@ func TestSpeedMeter_CountGoesBackwards_TreatsItAsFreshBytes(t *testing.T) {
 func TestSpeedSuffix_NoRate_IsEmpty(t *testing.T) {
 	if got := speedSuffix(0); got != "" {
 		t.Errorf("speedSuffix(0) = %q, want empty", got)
+	}
+}
+
+func TestRemoteBrowser_MinimizeThenRestore_KeepsSessionAndShowsChip(t *testing.T) {
+	screen := newTestScreen(t, &fakeStore{})
+	browser := &remoteBrowser{
+		screen:  screen,
+		files:   &sshclient.RemoteFiles{},
+		host:    "example",
+		content: widget.NewLabel("body"),
+	}
+	browser.popup = screen.showModal(browser.content, fyne.NewSize(200, 100))
+
+	browser.minimize()
+	if !browser.hidden || browser.files == nil {
+		t.Fatalf("minimize must keep the session alive, hidden=%v", browser.hidden)
+	}
+	if len(screen.transferChips.Objects) != 1 {
+		t.Fatalf("chips = %d, want 1 restore button", len(screen.transferChips.Objects))
+	}
+
+	browser.restore()
+	if browser.hidden || browser.popup == nil {
+		t.Fatalf("restore must show the window again")
+	}
+	if len(screen.transferChips.Objects) != 0 {
+		t.Fatalf("chips = %d, want none after restore", len(screen.transferChips.Objects))
+	}
+	browser.popup.Hide()
+}
+
+func TestChipText_WithAndWithoutSummary(t *testing.T) {
+	if got := chipText("h", ""); got != "Files: h" {
+		t.Errorf("chipText empty = %q", got)
+	}
+	if got := chipText("h", "Uploading: 50%"); !strings.Contains(got, "50%") {
+		t.Errorf("chipText = %q, want the summary", got)
 	}
 }

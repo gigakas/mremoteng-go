@@ -23,6 +23,14 @@
   - `internal/ui/remote_files.go`
   - `internal/ui/remote_files_test.go`
   - _2026-12-01 20:24:54 UTC — claude-code_
+- Let the SFTP transfer window be minimized and restored
+
+  The file transfer window gains a Minimize button. It hides the window while the SFTP session and any running copy continue, and leaves a status-bar button with the live progress and speed that restores it, so the terminal stays usable during a transfer.
+
+  - `internal/ui/remote_files.go`
+  - `internal/ui/remote_files_test.go`
+  - `internal/ui/shell.go`
+  - _2026-12-01 20:36:11 UTC — claude-code_
 
 ## 2026-11-22
 

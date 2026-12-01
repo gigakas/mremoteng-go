@@ -64,14 +64,16 @@ type screen struct {
 	propertiesVisible bool
 	suppressTree      bool
 
-	filter    *widget.Entry
-	tree      *widget.Tree
-	tabs      *container.DocTabs
-	props     *propertiesPanel
-	right     *fyne.Container
-	status    *widget.Label
-	counts    *widget.Label
-	hintSaved *hintRestore
+	filter *widget.Entry
+	tree   *widget.Tree
+	tabs   *container.DocTabs
+	props  *propertiesPanel
+	right  *fyne.Container
+	status *widget.Label
+	// transferChips holds one button per minimized file-transfer window.
+	transferChips *fyne.Container
+	counts        *widget.Label
+	hintSaved     *hintRestore
 
 	log        activityLog
 	logConsole *logConsole
@@ -209,7 +211,7 @@ func (s *screen) build() fyne.CanvasObject {
 	toggles := container.NewHBox(s.sidebarButton, s.configButton, s.logButton, s.notificationsButton)
 	// Counts stay in the tree footer: a Border right-hand label was clipped by
 	// long status messages.
-	statusBar := container.NewBorder(nil, nil, toggles, nil, container.NewPadded(s.status))
+	statusBar := container.NewBorder(nil, nil, toggles, s.transferChips, container.NewPadded(s.status))
 	s.logConsole.box.Hide()
 	s.notificationPanel.box.Hide()
 	s.bottom = container.NewVBox(s.logConsole.box, s.notificationPanel.box, widget.NewSeparator(), statusBar)
@@ -255,6 +257,7 @@ func (s *screen) buildStatus() {
 	s.status = widget.NewLabel("")
 	s.status.Wrapping = fyne.TextWrapWord
 	s.counts = widget.NewLabel("")
+	s.transferChips = container.NewHBox()
 }
 
 func (s *screen) menu() *fyne.MainMenu {
