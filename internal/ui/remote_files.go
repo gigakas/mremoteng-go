@@ -227,7 +227,7 @@ func (b *remoteBrowser) transfer(label string, run func(context.Context, sshclie
 			b.cancel = nil
 			defer func() { b.setSummary(b.status.Text) }()
 			if errors.Is(err, context.Canceled) {
-				b.finishProgress()
+				b.abandonProgress()
 				b.status.SetText(label + " cancelled.")
 				b.screen.setStatus(label + " cancelled.")
 				b.logf("warn", label+" cancelled")
@@ -236,7 +236,7 @@ func (b *remoteBrowser) transfer(label string, run func(context.Context, sshclie
 				return
 			}
 			if err != nil {
-				b.finishProgress()
+				b.abandonProgress()
 				b.status.SetText(label + " failed: " + err.Error())
 				b.screen.setProblem(label + " failed: " + err.Error())
 				b.logf("error", label+" failed: "+err.Error())
@@ -419,6 +419,14 @@ func (b *remoteBrowser) finishProgress() {
 		b.progress.Max = 1
 	}
 	b.progress.SetValue(b.progress.Max)
+}
+
+// abandonProgress ends a transfer that did not complete: the stop button is
+// disabled and the bar keeps the point it reached instead of claiming 100%.
+func (b *remoteBrowser) abandonProgress() {
+	if b.stop != nil {
+		b.stop.Disable()
+	}
 }
 
 // logf appends one line to the window log and to the application activity log,

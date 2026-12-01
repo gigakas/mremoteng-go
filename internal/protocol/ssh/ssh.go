@@ -214,6 +214,7 @@ func connect(target Target, options Options) (*cryptossh.Client, Result, error) 
 		},
 		Timeout: timeout,
 	}
+	config.RekeyThreshold = rekeyThreshold
 
 	client, err := dial(address, config)
 	if err != nil {
@@ -347,6 +348,13 @@ func keyPaths(options Options) []string {
 		filepath.Join(home, ".ssh", "id_rsa"),
 	}
 }
+
+// rekeyThreshold makes this client start a key exchange every 256 MiB in either
+// direction, well before the roughly 1 GiB at which OpenSSH starts one itself.
+// A server-initiated rekey in the middle of a large download is the point where
+// big downloads stalled while uploads, whose rekey the client starts, did not;
+// renegotiating early keeps the exchange on the side that is known to work.
+const rekeyThreshold = 256 << 20
 
 // Keepalive timing: a probe every 15 s, each given 15 s to answer, and the
 // connection is declared dead after three misses in a row (about 45 s without

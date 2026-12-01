@@ -157,6 +157,22 @@
 
   - `VERSION`
   - _2026-12-01 21:48:10 UTC — claude-code_
+- Keep the progress bar where a failed SFTP transfer stopped
+
+  A failed or cancelled transfer used to park the bar at 100%, which looked like success next to the error. The bar now keeps the point it reached.
+
+  - `internal/ui/remote_files.go`
+  - `internal/ui/remote_files_test.go`
+  - _2026-12-01 22:00:45 UTC — claude-code_
+- Start SSH key exchanges from the client every 256 MiB
+
+  Large SFTP downloads stalled near 1 GiB, where the server starts a rekey, while uploads (client-started rekey) completed. The client now rekeys every 256 MiB so the exchange always starts on its side.
+
+  - `internal/protocol/ssh/keepalive_test.go`
+  - `internal/protocol/ssh/ssh.go`
+  - `internal/ui/remote_files.go`
+  - `internal/ui/remote_files_test.go`
+  - _2026-12-01 22:04:49 UTC — claude-code_
 
 ## 2026-11-22
 

@@ -48,3 +48,9 @@ func TestRunKeepAlive_ProbeError_ClosesImmediately(t *testing.T) {
 		t.Fatal("a failed probe must close the connection")
 	}
 }
+
+func TestRekeyThreshold_IsWellBelowOpenSSHDefault(t *testing.T) {
+	if rekeyThreshold >= 1<<30 {
+		t.Fatalf("rekeyThreshold = %d, want it below 1 GiB so the client rekeys first", rekeyThreshold)
+	}
+}

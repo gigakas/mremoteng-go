@@ -82,6 +82,7 @@ func TestRemoteBrowser_ProgressWithoutWidgets_DoesNotPanic(t *testing.T) {
 	browser.startProgress("Uploading")
 	browser.setProgress(1, 2)
 	browser.finishProgress()
+	browser.abandonProgress()
 	browser.logf("info", "still alive")
 }
 
@@ -270,5 +271,24 @@ func TestRemoteBrowser_NoWidgets_VerifyOffAndUnlimited(t *testing.T) {
 	browser := &remoteBrowser{}
 	if browser.verifyEnabled() || browser.rateLimit() != 0 {
 		t.Fatal("a browser without the controls must verify nothing and not limit")
+	}
+}
+
+func TestAbandonProgress_FailedTransfer_KeepsTheBarWhereItStopped(t *testing.T) {
+	app := test.NewApp()
+	t.Cleanup(app.Quit)
+
+	browser := &remoteBrowser{
+		screen:   newTestScreen(t, &fakeStore{}),
+		progress: widget.NewProgressBar(),
+		stop:     widget.NewButton("Stop", func() {}),
+	}
+	browser.setProgress(40, 100)
+	browser.abandonProgress()
+	if browser.progress.Value != 40 {
+		t.Fatalf("bar = %v after a failure, want it to stay at 40", browser.progress.Value)
+	}
+	if !browser.stop.Disabled() {
+		t.Fatal("the stop button must be disabled once the transfer ended")
 	}
 }
