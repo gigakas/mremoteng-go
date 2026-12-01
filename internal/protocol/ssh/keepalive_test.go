@@ -54,3 +54,13 @@ func TestRekeyThreshold_IsWellBelowOpenSSHDefault(t *testing.T) {
 		t.Fatalf("rekeyThreshold = %d, want it below 1 GiB so the client rekeys first", rekeyThreshold)
 	}
 }
+
+func TestTransferConcurrency_EnvOverride_AcceptsOnlySaneValues(t *testing.T) {
+	cases := map[string]int{"": defaultConcurrency, "abc": defaultConcurrency, "0": defaultConcurrency, "500": defaultConcurrency, "1": 1, "64": 64}
+	for value, want := range cases {
+		t.Setenv(concurrencyEnv, value)
+		if got := transferConcurrency(); got != want {
+			t.Errorf("%s=%q -> %d, want %d", concurrencyEnv, value, got, want)
+		}
+	}
+}

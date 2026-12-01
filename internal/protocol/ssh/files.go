@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/pkg/sftp"
@@ -242,7 +243,7 @@ func uploadFile(ctx context.Context, client *sftp.Client, localPath, remotePath 
 	if progress != nil {
 		reader = &progressReader{reader: reader, total: info.Size(), progress: progress}
 	}
-	if _, err := destination.ReadFromWithConcurrency(reader, uploadConcurrency); err != nil {
+	if _, err := destination.ReadFromWithConcurrency(reader, transferConcurrency()); err != nil {
 		_ = destination.Close()
 		return fmt.Errorf("transfer: write %s: %w%s", remotePath, err, partialNote(client.Remove(remotePath)))
 	}
@@ -499,18 +500,30 @@ func partialNote(removeErr error) string {
 	return " (could not remove the incomplete file: " + removeErr.Error() + ")"
 }
 
-// uploadConcurrency is how many write requests one upload keeps in flight.
-// Sixteen 32 KB requests (512 KB) cover the bandwidth-delay product of a slow
-// uplink several times over; more only queues data in the router and the
-// socket, which inflates latency and can stall the transfer.
-const uploadConcurrency = 16
+// defaultConcurrency is how many 32 KB requests one transfer keeps in flight.
+// Sixteen (512 KB) cover the bandwidth-delay product of a slow uplink several
+// times over; more only queues data in the router and the socket, which
+// inflates latency and can stall the transfer.
+const defaultConcurrency = 16
+
+// concurrencyEnv overrides defaultConcurrency, to find out which value a given
+// link or tunnel tolerates without rebuilding the application.
+const concurrencyEnv = "MREMOTENG_SFTP_CONCURRENCY"
+
+// transferConcurrency returns the requests kept in flight per file.
+func transferConcurrency() int {
+	if value, err := strconv.Atoi(os.Getenv(concurrencyEnv)); err == nil && value >= 1 && value <= 128 {
+		return value
+	}
+	return defaultConcurrency
+}
 
 // clientOptions tunes SFTP throughput: many 32 KB requests in
 // flight hide the round-trip latency that a serial copy pays per packet.
 func clientOptions() []sftp.ClientOption {
 	return []sftp.ClientOption{
 		sftp.UseConcurrentWrites(true),
-		sftp.MaxConcurrentRequestsPerFile(uploadConcurrency),
+		sftp.MaxConcurrentRequestsPerFile(transferConcurrency()),
 	}
 }
 

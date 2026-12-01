@@ -629,3 +629,34 @@ func TestFilePane_NavigateBackgroundSource_IgnoresAStaleAnswer(t *testing.T) {
 		t.Fatalf("a stale answer overwrote the pane: dir=%q entries=%d", pane.dir, len(pane.entries))
 	}
 }
+
+func TestFilePane_Refresh_ShowsFilesCreatedAfterTheListing(t *testing.T) {
+	app := test.NewApp()
+	t.Cleanup(app.Quit)
+	root := t.TempDir()
+	pane := newFilePane(localSource{}, "Transfer")
+	window := test.NewWindow(pane.content())
+	t.Cleanup(window.Close)
+
+	pane.navigate(root)
+	if len(pane.entries) != 0 {
+		t.Fatalf("entries = %d, want an empty directory", len(pane.entries))
+	}
+	if err := os.WriteFile(filepath.Join(root, "new.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pane.refresh()
+	if len(pane.entries) != 1 || pane.entries[0].Name != "new.txt" {
+		t.Fatalf("entries after refresh = %+v, want new.txt", pane.entries)
+	}
+}
+
+func TestFilePane_RefreshBeforeAnyListing_DoesNothing(t *testing.T) {
+	app := test.NewApp()
+	t.Cleanup(app.Quit)
+	pane := newFilePane(localSource{}, "Transfer")
+	pane.refresh() // must not list the process working directory or crash
+	if pane.dir != "" || len(pane.entries) != 0 {
+		t.Fatalf("pane changed without a listing: dir=%q entries=%d", pane.dir, len(pane.entries))
+	}
+}

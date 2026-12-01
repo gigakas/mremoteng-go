@@ -292,3 +292,16 @@ func TestAbandonProgress_FailedTransfer_KeepsTheBarWhereItStopped(t *testing.T) 
 		t.Fatal("the stop button must be disabled once the transfer ended")
 	}
 }
+
+func TestShowVerifying_UpdatesTheStatusUntilStopped(t *testing.T) {
+	app := test.NewApp()
+	t.Cleanup(app.Quit)
+
+	browser := &remoteBrowser{screen: newTestScreen(t, &fakeStore{}), status: widget.NewLabel("")}
+	stop := browser.showVerifying("big.tar.gz")
+	defer stop()
+	drainUI()
+	if got := browser.status.Text; !strings.Contains(got, "big.tar.gz") || !strings.Contains(got, "elapsed") {
+		t.Fatalf("status = %q, want the file name and the elapsed time", got)
+	}
+}

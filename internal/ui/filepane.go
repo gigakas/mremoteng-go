@@ -216,13 +216,14 @@ func (p *filePane) content() fyne.CanvasObject {
 	heading := widget.NewLabelWithStyle(p.source.Title(), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	up := widget.NewButtonWithIcon("Up", theme.MoveUpIcon(), func() { p.navigate(p.source.Parent(p.dir)) })
 	open := widget.NewButton("Open", func() { p.navigate(p.pathEntry.Text) })
+	reload := widget.NewButtonWithIcon("Refresh", theme.ViewRefreshIcon(), p.refresh)
 	p.scroll = container.NewVScroll(p.rows)
 	// A typed filter has no native clear affordance, and an empty pane caused by a
 	// forgotten filter reads as an empty directory.
 	clear := widget.NewButton("Clear", func() { p.filter.SetText("") })
 	filterRow := container.NewBorder(nil, nil, nil, clear, p.filter)
 	return container.NewBorder(
-		container.NewVBox(heading, container.NewBorder(nil, nil, container.NewHBox(up, open), nil, p.pathEntry), filterRow, p.header(), widget.NewSeparator()),
+		container.NewVBox(heading, container.NewBorder(nil, nil, container.NewHBox(up, open, reload), nil, p.pathEntry), filterRow, p.header(), widget.NewSeparator()),
 		container.NewVBox(widget.NewSeparator(), p.status, container.NewHBox(
 			widget.NewButtonWithIcon("New folder", theme.ContentAddIcon(), func() {
 				if p.onNewFolder != nil {
@@ -312,8 +313,14 @@ func (p *filePane) showListing(dir string, entries []fileEntry, err error) {
 	}
 }
 
-// refresh re-lists the current directory, used after a transfer.
-func (p *filePane) refresh() { p.navigate(p.dir) }
+// refresh re-lists the current directory, used after a transfer and by the
+// Refresh button.
+func (p *filePane) refresh() {
+	if p.dir == "" {
+		return // nothing has been listed yet, so there is nothing to reload
+	}
+	p.navigate(p.dir)
+}
 
 // setFilter keeps the entries whose name contains the text, ignoring case, and is
 // what the filter field calls on every keystroke.

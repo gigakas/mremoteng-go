@@ -179,6 +179,33 @@
 
   - `VERSION`
   - _2026-12-01 22:07:28 UTC — claude-code_
+- Allow overriding the SFTP request concurrency with an environment variable
+
+  MREMOTENG_SFTP_CONCURRENCY (1 to 128, default 16) sets how many 32 KB requests a transfer keeps in flight, so the value a given link or tunnel tolerates can be found without rebuilding.
+
+  - `internal/protocol/ssh/files.go`
+  - `internal/protocol/ssh/keepalive_test.go`
+  - _2026-12-01 22:22:15 UTC — claude-code_
+- Show elapsed time while an SFTP checksum is verified
+
+  While the server hashes its copy nothing comes back, and the static Verifying message looked like a frozen window. The status line now counts the elapsed seconds once a second and says that Stop cancels.
+
+  - `internal/protocol/ssh/files.go`
+  - `internal/protocol/ssh/keepalive_test.go`
+  - `internal/ui/remote_files.go`
+  - `internal/ui/remote_files_test.go`
+  - _2026-12-01 22:33:21 UTC — claude-code_
+- Add a Refresh button to the file panes
+
+  Each pane of the transfer window gains a Refresh button next to Up and Open that re-lists the current directory, so files created or removed outside the window show up on demand.
+
+  - `internal/protocol/ssh/files.go`
+  - `internal/protocol/ssh/keepalive_test.go`
+  - `internal/ui/filepane.go`
+  - `internal/ui/filepane_test.go`
+  - `internal/ui/remote_files.go`
+  - `internal/ui/remote_files_test.go`
+  - _2026-12-01 22:34:04 UTC — claude-code_
 
 ## 2026-11-22
 

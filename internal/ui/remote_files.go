@@ -604,8 +604,9 @@ func (b *remoteBrowser) verifyCopy(ctx context.Context, files *sshclient.RemoteF
 	if !enabled {
 		return nil
 	}
-	runOnUI(func() { b.status.SetText("Verifying " + entry.Name + " ...") })
+	stop := b.showVerifying(entry.Name)
 	report, err := files.Verify(ctx, local, remote)
+	stop()
 	switch {
 	case errors.Is(err, sshclient.ErrVerifyUnavailable):
 		runOnUI(func() { b.logf("warn", "checksum skipped: the server has no sha256sum") })
@@ -619,6 +620,40 @@ func (b *remoteBrowser) verifyCopy(ctx context.Context, files *sshclient.RemoteF
 		b.logf("info", fmt.Sprintf("%s verified: SHA-256 matches (%d file(s), %s)", entry.Name, report.Files, formatSize(report.Bytes)))
 	})
 	return nil
+}
+
+// showVerifying keeps the status line moving while the server hashes its copy,
+// which takes as long as it needs to read the file and sends nothing back. A
+// static message there looks exactly like a frozen window. The returned func
+// stops the updates.
+func (b *remoteBrowser) showVerifying(name string) func() {
+	started := time.Now()
+	done := make(chan struct{})
+	update := func() {
+		elapsed := formatDuration(time.Since(started))
+		runOnUI(func() {
+			b.status.SetText(verifyingText(name, elapsed))
+		})
+	}
+	update()
+	go func() {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+				update()
+			}
+		}
+	}()
+	return func() { close(done) }
+}
+
+// verifyingText is the status line while a checksum is being compared.
+func verifyingText(name, elapsed string) string {
+	return fmt.Sprintf("Verifying %s: hashing on the server, %s elapsed (Stop cancels) ...", name, elapsed)
 }
 
 // minimize hides the window but keeps the SFTP session and any running copy
