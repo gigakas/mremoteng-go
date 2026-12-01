@@ -173,6 +173,12 @@
   - `internal/ui/remote_files.go`
   - `internal/ui/remote_files_test.go`
   - _2026-12-01 22:04:49 UTC — claude-code_
+- Release 0.6.10-linux-preview
+
+  Bump the version for the preview with client-initiated SSH rekeys every 256 MiB, aimed at large downloads that stalled near 1 GiB, and the progress bar that stays put on a failed transfer.
+
+  - `VERSION`
+  - _2026-12-01 22:07:28 UTC — claude-code_
 
 ## 2026-11-22
 
