@@ -219,7 +219,9 @@ func listDir(client *sftp.Client, dir string) ([]RemoteEntry, error) {
 }
 
 // uploadFile streams one local file to the remote path.
-func uploadFile(ctx context.Context, client *sftp.Client, localPath, remotePath string, progress TransferProgress) error {
+func uploadFile(ctx context.Context, client *sftp.Client, localPath, remotePath string, progress TransferProgress) (err error) {
+	started := time.Now()
+	defer func() { traceTransfer("upload", remotePath, started, err) }()
 	source, err := os.Open(localPath)
 	if err != nil {
 		return fmt.Errorf("transfer: open %s: %w", localPath, err)
@@ -254,7 +256,9 @@ func uploadFile(ctx context.Context, client *sftp.Client, localPath, remotePath 
 }
 
 // downloadFile streams one remote file into the local path.
-func downloadFile(ctx context.Context, client *sftp.Client, remotePath, localPath string, progress TransferProgress) error {
+func downloadFile(ctx context.Context, client *sftp.Client, remotePath, localPath string, progress TransferProgress) (err error) {
+	started := time.Now()
+	defer func() { traceTransfer("download", remotePath, started, err) }()
 	source, err := client.Open(remotePath)
 	if err != nil {
 		return fmt.Errorf("transfer: open %s: %w", remotePath, err)
@@ -501,10 +505,11 @@ func partialNote(removeErr error) string {
 }
 
 // defaultConcurrency is how many 32 KB requests one transfer keeps in flight.
-// Sixteen (512 KB) cover the bandwidth-delay product of a slow uplink several
-// times over; more only queues data in the router and the socket, which
-// inflates latency and can stall the transfer.
-const defaultConcurrency = 16
+// Sixty-four (2 MB) is the pkg/sftp default and the value with which a download
+// reached 6 MB/s over a 60 ms link; sixteen was measured to starve a tunnel
+// whose server answers each read slowly, because the throughput of a slow-reply
+// link is requests in flight times 32 KB over the reply time.
+const defaultConcurrency = 64
 
 // concurrencyEnv overrides defaultConcurrency, to find out which value a given
 // link or tunnel tolerates without rebuilding the application.
@@ -516,6 +521,15 @@ func transferConcurrency() int {
 		return value
 	}
 	return defaultConcurrency
+}
+
+// traceTransfer records the end of one file copy in the diagnostics log.
+func traceTransfer(kind, remotePath string, started time.Time, err error) {
+	outcome := "ok"
+	if err != nil {
+		outcome = "failed: " + err.Error()
+	}
+	trace.printf("event %s %s concurrency=%d took=%s %s", kind, remotePath, transferConcurrency(), time.Since(started).Round(time.Millisecond), outcome)
 }
 
 // clientOptions tunes SFTP throughput: many 32 KB requests in

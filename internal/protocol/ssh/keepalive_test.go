@@ -64,3 +64,10 @@ func TestTransferConcurrency_EnvOverride_AcceptsOnlySaneValues(t *testing.T) {
 		}
 	}
 }
+
+func TestTransferConcurrency_Default_IsSixtyFour(t *testing.T) {
+	t.Setenv(concurrencyEnv, "")
+	if got := transferConcurrency(); got != 64 {
+		t.Fatalf("default concurrency = %d, want 64", got)
+	}
+}

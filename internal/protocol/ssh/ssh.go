@@ -238,6 +238,9 @@ func dial(address string, config *cryptossh.ClientConfig) (*cryptossh.Client, er
 	if err != nil {
 		return nil, err
 	}
+	if trace.enabled() {
+		conn = newTracedConn(conn)
+	}
 	clientConn, channels, requests, err := cryptossh.NewClientConn(conn, address, config)
 	if err != nil {
 		_ = conn.Close()
@@ -378,7 +381,10 @@ func keepAlive(client *cryptossh.Client) {
 		_, _, err := client.SendRequest("keepalive@openssh.com", true, nil)
 		return err
 	}
-	runKeepAlive(probe, func() { _ = client.Close() }, closed, keepAliveInterval, keepAliveTimeout, keepAliveMaxMisses)
+	runKeepAlive(probe, func() {
+		trace.printf("event keepalive: peer stopped answering, closing the connection")
+		_ = client.Close()
+	}, closed, keepAliveInterval, keepAliveTimeout, keepAliveMaxMisses)
 }
 
 // runKeepAlive is the probe loop, separate from the ssh client so it can be
