@@ -234,12 +234,14 @@ func uploadFile(ctx context.Context, client *sftp.Client, localPath, remotePath 
 		return fmt.Errorf("transfer: create %s: %w", remotePath, err)
 	}
 
-	// ReadFrom (not io.Copy) lets pkg/sftp pipeline concurrent write requests.
+	// ReadFromWithConcurrency (not io.Copy or ReadFrom) is required: ReadFrom
+	// only goes concurrent when the reader exposes its size, which the progress
+	// and cancel wrappers hide, so it would silently fall back to serial writes.
 	reader := io.Reader(cancelableReader{ctx: ctx, reader: source})
 	if progress != nil {
 		reader = &progressReader{reader: reader, total: info.Size(), progress: progress}
 	}
-	if _, err := destination.ReadFrom(reader); err != nil {
+	if _, err := destination.ReadFromWithConcurrency(reader, uploadConcurrency); err != nil {
 		_ = destination.Close()
 		return fmt.Errorf("transfer: write %s: %w", remotePath, err)
 	}
@@ -477,12 +479,15 @@ func (c cancelableWriter) Write(p []byte) (int, error) {
 	return c.writer.Write(p)
 }
 
+// uploadConcurrency is how many write requests one upload keeps in flight.
+const uploadConcurrency = 64
+
 // clientOptions tunes SFTP throughput: many 32 KB requests in
 // flight hide the round-trip latency that a serial copy pays per packet.
 func clientOptions() []sftp.ClientOption {
 	return []sftp.ClientOption{
 		sftp.UseConcurrentWrites(true),
-		sftp.MaxConcurrentRequestsPerFile(64),
+		sftp.MaxConcurrentRequestsPerFile(uploadConcurrency),
 	}
 }
 

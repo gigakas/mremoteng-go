@@ -37,6 +37,12 @@
 
   - `VERSION`
   - _2026-12-01 20:39:26 UTC — claude-code_
+- Make SFTP uploads really concurrent
+
+  File.ReadFrom only pipelines writes when the reader exposes its size, which the progress and cancel wrappers hide, so uploads silently stayed serial. Call ReadFromWithConcurrency explicitly.
+
+  - `internal/protocol/ssh/files.go`
+  - _2026-12-01 20:41:59 UTC — claude-code_
 
 ## 2026-11-22
 
