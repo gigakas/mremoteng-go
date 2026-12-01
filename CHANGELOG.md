@@ -50,6 +50,12 @@
   - `internal/protocol/ssh/files.go`
   - `internal/protocol/ssh/transfer_concurrency_test.go`
   - _2026-12-01 20:53:25 UTC — claude-code_
+- Release 0.6.8-linux-preview
+
+  Bump the version for the preview that carries the really concurrent SFTP uploads (16 requests per file), after 0.6.7 was tagged before those fixes.
+
+  - `VERSION`
+  - _2026-12-01 21:16:40 UTC — claude-code_
 
 ## 2026-11-22
 
