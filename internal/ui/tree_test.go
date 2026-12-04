@@ -147,16 +147,16 @@ func TestRowMenu_ConnectionOffersOpenMoveDelete(t *testing.T) {
 	connection := sampleProfile(t, "Web", "Production", "SSH", "web.example.com", 22)
 	s := newTestScreen(t, &fakeStore{profiles: []profiles.Profile{connection}, folders: []string{"Production"}})
 	menu := s.rowMenu(connectionUID(connection.ID))
-	if len(menu.Items) != 7 {
-		t.Fatalf("menu items = %d, want 7", len(menu.Items))
+	if len(menu.Items) != 8 {
+		t.Fatalf("menu items = %d, want 8", len(menu.Items))
 	}
-	if menu.Items[0].Label != "Rename" || menu.Items[1].Label != "Open" || menu.Items[2].Label != "Duplicate" ||
-		menu.Items[3].Label != "Move to" || menu.Items[4].Label != "Move up" || menu.Items[5].Label != "Move down" ||
-		menu.Items[6].Label != "Delete connection" {
+	if menu.Items[0].Label != "Rename" || menu.Items[1].Label != "Open" || menu.Items[2].Label != "Edit" ||
+		menu.Items[3].Label != "Duplicate" || menu.Items[4].Label != "Move to" || menu.Items[5].Label != "Move up" ||
+		menu.Items[6].Label != "Move down" || menu.Items[7].Label != "Delete connection" {
 		t.Errorf("unexpected menu order: %v", menu.Items)
 	}
 	// The delete item must select the row before acting on it.
-	menu.Items[6].Action()
+	menu.Items[7].Action()
 	if s.selected != connection.ID {
 		t.Errorf("selection = %q, want the menu row", s.selected)
 	}
