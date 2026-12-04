@@ -160,6 +160,22 @@ func (s *screen) startNewInFolder(folder string) {
 	s.resetEditorInFolder(folder)
 }
 
+// duplicateConnection opens a copy of the profile in the Config panel as a new,
+// unsaved connection so the user can review it before saving.
+func (s *screen) duplicateConnection(profile profiles.Profile) {
+	s.showProperties()
+	s.selected = ""
+	s.selectedUID = ""
+	s.suppressTree = true
+	s.tree.UnselectAll()
+	s.suppressTree = false
+	duplicate := profile
+	duplicate.ID = ""
+	duplicate.Name = "Copy of " + profile.Name
+	s.populate(duplicate)
+	s.setStatus("Duplicate of " + profile.Name + ": review the Config panel, then Save.")
+}
+
 // resetEditor clears the Config panel without changing its visibility; startup
 // uses it so the panel stays hidden until the user asks for it.
 func (s *screen) resetEditor() {

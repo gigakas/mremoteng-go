@@ -247,3 +247,29 @@ func TestRequireWritable_WritableStore_AllowsAndKeepsStatus(t *testing.T) {
 		t.Errorf("status = %q, want it left untouched", s.status.Text)
 	}
 }
+
+func TestDuplicateConnection_OpensUnsavedCopyInConfigPanel(t *testing.T) {
+	original := sampleProfile(t, "Prod web", "Production", "SSH", "web.example.com", 22)
+	s := newTestScreen(t, &fakeStore{profiles: []profiles.Profile{original}, folders: []string{"Production"}})
+
+	s.duplicateConnection(original)
+
+	if !s.propertiesVisible {
+		t.Error("Config panel is hidden after duplicating a connection")
+	}
+	if s.selected != "" || s.selectedUID != "" {
+		t.Errorf("selection = %q/%q, want a new unsaved draft", s.selected, s.selectedUID)
+	}
+	if s.props.name.Text != "Copy of Prod web" {
+		t.Errorf("name = %q, want Copy of Prod web", s.props.name.Text)
+	}
+	if s.props.folder.Text != "Production" || s.props.host.Text != "web.example.com" {
+		t.Errorf("copied fields = folder %q host %q, want the original values", s.props.folder.Text, s.props.host.Text)
+	}
+	if s.baseline.ID != "" {
+		t.Errorf("baseline.ID = %q, want empty so save creates a new profile", s.baseline.ID)
+	}
+	if s.isDirty() {
+		t.Error("duplicate draft should not be dirty until edited")
+	}
+}
