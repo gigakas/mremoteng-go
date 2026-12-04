@@ -26,6 +26,25 @@
 - Add a New folder button to the connections sidebar header for quicker folder creation.
   - `internal/ui/shell.go`
   - _2026-12-04 12:02:00 UTC — opencode_
+- Add a Copy button to the notifications panel so reported problems can be copied to the clipboard.
+  - `internal/ui/notifications.go`
+  - `internal/ui/notifications_test.go`
+  - _2026-12-04 12:03:00 UTC — opencode_
+- Improve connection filter UX with a clear button, Ctrl+F focus shortcut, and match/no-match counts.
+  - `internal/ui/shell.go`
+  - `internal/ui/shell_shortcuts.go`
+  - `internal/ui/actions_test.go`
+  - _2026-12-04 12:04:00 UTC — opencode_
+- Add Duplicate action to connection context menu to open a prefilled copy in the Config panel.
+  - `internal/ui/actions.go`
+  - `internal/ui/menu.go`
+  - `internal/ui/actions_test.go`
+  - `internal/ui/tree_test.go`
+  - _2026-12-04 12:05:00 UTC — opencode_
+- Update stale welcome and About protocol status text to reflect supported SERIAL and embedded webview.
+  - `internal/ui/shell.go`
+  - `internal/ui/properties.go`
+  - _2026-12-04 12:06:00 UTC — opencode_
 
 ## 2026-12-01
 
