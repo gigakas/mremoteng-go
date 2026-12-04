@@ -38,6 +38,8 @@ func newPropertiesPanel(s *screen) *propertiesPanel {
 	p := &propertiesPanel{}
 
 	p.title = widget.NewLabelWithStyle("Connection details", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	hide := newHintButton(theme.CancelIcon(), "Hide Config panel", s.hideProperties, s.hint)
+	hide.Importance = widget.LowImportance
 
 	p.name = widget.NewEntry()
 	p.name.SetPlaceHolder("Production web server")
@@ -80,8 +82,11 @@ func newPropertiesPanel(s *screen) *propertiesPanel {
 		widget.NewFormItem("Port inherited", p.inheritPort),
 	)
 	buttons := container.NewHBox(p.save, p.revert)
-	p.box = container.NewBorder(
+	header := container.NewBorder(nil, nil, nil, hide,
 		container.NewVBox(p.title, widget.NewSeparator()),
+	)
+	p.box = container.NewBorder(
+		header,
 		nil, nil, nil,
 		container.NewBorder(nil, container.NewPadded(buttons), nil, nil, container.NewPadded(p.form)),
 	)
