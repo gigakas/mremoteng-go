@@ -341,13 +341,13 @@ var handledByFyne = map[fyne.KeyName]bool{
 	fyne.KeyA: true, fyne.KeyZ: true, fyne.KeyY: true,
 }
 
-// toggleLog shows or hides the activity console. The two bottom panels share one
-// slot: two stacked panels would take the height the terminal needs.
+// toggleLog shows or hides the activity console. Only one panel is active at a time.
 func (s *screen) toggleLog() {
 	s.logVisible = !s.logVisible
 	if s.logVisible {
 		s.notificationsVisible = false
 		s.notificationPanel.box.Hide()
+		s.hidePropertiesSilent()
 		s.logConsole.box.Show()
 		s.logConsole.refresh(s)
 	} else {
@@ -356,12 +356,13 @@ func (s *screen) toggleLog() {
 	s.bottomRefresh()
 }
 
-// toggleNotifications shows or hides the notifications panel, with the same rule.
+// toggleNotifications shows or hides the notifications panel. Only one panel is active at a time.
 func (s *screen) toggleNotifications() {
 	s.notificationsVisible = !s.notificationsVisible
 	if s.notificationsVisible {
 		s.logVisible = false
 		s.logConsole.box.Hide()
+		s.hidePropertiesSilent()
 		s.notificationPanel.box.Show()
 		s.notificationPanel.refresh(s)
 	} else {
@@ -411,9 +412,18 @@ func (s *screen) showProperties() {
 	if s.propertiesVisible {
 		return
 	}
+	// Only one tool panel at a time: opening config closes bottom panels.
+	s.logVisible = false
+	s.notificationsVisible = false
+	if s.logConsole != nil {
+		s.logConsole.box.Hide()
+	}
+	if s.notificationPanel != nil {
+		s.notificationPanel.box.Hide()
+	}
 	s.propertiesVisible = true
 	s.props.box.Show()
-	s.refreshPanelButtons()
+	s.bottomRefresh()
 	s.right.Refresh()
 }
 
@@ -421,10 +431,17 @@ func (s *screen) hideProperties() {
 	if !s.propertiesVisible {
 		return
 	}
-	s.propertiesVisible = false
-	s.props.box.Hide()
+	s.hidePropertiesSilent()
 	s.refreshPanelButtons()
 	s.setStatus("Config panel hidden. Use the settings icon in the status bar to restore it.")
+}
+
+func (s *screen) hidePropertiesSilent() {
+	if !s.propertiesVisible {
+		return
+	}
+	s.propertiesVisible = false
+	s.props.box.Hide()
 	s.right.Refresh()
 }
 
