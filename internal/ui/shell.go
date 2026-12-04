@@ -11,6 +11,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -311,6 +312,7 @@ func (s *screen) menu() *fyne.MainMenu {
 		fyne.NewMenuItem("Repair connection file", s.requestRepairStore),
 	)
 	help := fyne.NewMenu("Help",
+		fyne.NewMenuItem("Keyboard shortcuts", s.showKeyboardShortcuts),
 		fyne.NewMenuItem("About mRemoteNG Go", s.showAbout),
 	)
 	return fyne.NewMainMenu(file, view, tools, help)
@@ -426,6 +428,42 @@ func (s *screen) showStoreLocation() {
 	// Our own dialog, not dialog.ShowInformation: an embedded session window would
 	// cover it.
 	s.showMessage("Connection file", path)
+}
+
+// showKeyboardShortcuts lists the keyboard shortcuts the window handles.
+func (s *screen) showKeyboardShortcuts() {
+	text := strings.Join([]string{
+		"Connections",
+		"  Ctrl+F            Focus connection filter",
+		"  Ctrl+N            New connection",
+		"  Ctrl+S            Save connection",
+		"  Delete            Delete selected tree row (when tree focused)",
+		"  Enter             Open selected tree row, or connect disconnected session",
+		"",
+		"Terminal",
+		"  Ctrl+= / Ctrl+-   Zoom in / out",
+		"  Ctrl+0            Reset zoom",
+		"  Shift+Tab         Send reverse tab (back completion)",
+		"  Ctrl+C / Ctrl+D   Use the terminal buttons (modifiers are limited)",
+		"",
+		"View",
+		"  Split pane right / down, Close pane (View menu)",
+		"  Toggle connections / Config / Notifications",
+		"  Full screen       View menu",
+		"  Send keys         View menu (Ctrl+Alt+Del, etc.)",
+	}, "\n")
+	label := widget.NewLabel(text)
+	label.TextStyle = fyne.TextStyle{Monospace: true}
+	label.Wrapping = fyne.TextWrapWord
+	var popup *modal
+	close := widget.NewButton("Close", func() { popup.Hide() })
+	close.Importance = widget.HighImportance
+	content := container.NewVBox(
+		widget.NewLabelWithStyle("Keyboard shortcuts", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		label,
+		container.NewHBox(layout.NewSpacer(), close),
+	)
+	popup = s.showModal(content, fyne.NewSize(620, 420))
 }
 
 func (s *screen) showAbout() {

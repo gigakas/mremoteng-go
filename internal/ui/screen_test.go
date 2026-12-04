@@ -378,6 +378,14 @@ func TestAboutHyperlink_OpensAMailComposer(t *testing.T) {
 	}
 }
 
+func TestShowKeyboardShortcuts_OpensDialog(t *testing.T) {
+	s := newTestScreen(t, &fakeStore{})
+	s.showKeyboardShortcuts()
+	if s.modalDepth != 1 {
+		t.Fatalf("modalDepth = %d, want 1 while shortcuts dialog is open", s.modalDepth)
+	}
+}
+
 func TestDesktopEntry_MatchesInstalledPaths(t *testing.T) {
 	entry := DesktopEntry("/opt/mremoteng/bin/mremoteng", "mremoteng-go")
 	if got := DesktopEntryExec(entry); got != "/opt/mremoteng/bin/mremoteng" {
