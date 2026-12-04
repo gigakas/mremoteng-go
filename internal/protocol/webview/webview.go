@@ -110,8 +110,7 @@ func sanitizedEnv(env []string, extra ...string) []string {
 	out := make([]string, 0, len(env)+len(extra))
 	for _, entry := range env {
 		key, _, _ := strings.Cut(entry, "=")
-		switch key {
-		case "LD_LIBRARY_PATH", "LD_PRELOAD":
+		if key == "LD_LIBRARY_PATH" || key == "LD_PRELOAD" || strings.HasPrefix(key, "LD_") {
 			continue
 		}
 		out = append(out, entry)

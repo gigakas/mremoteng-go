@@ -126,11 +126,13 @@ func TestSummarize_PicksTheLastLineAndTrimsTheGtkPrefix(t *testing.T) {
 }
 
 func TestSanitizedEnv_DropsSnapLoaderVarsAndAppendsExtra(t *testing.T) {
-	env := []string{"PATH=/usr/bin", "LD_LIBRARY_PATH=/snap/core20/current/lib", "HOME=/home/u", "LD_PRELOAD=/snap/something"}
+	env := []string{"PATH=/usr/bin", "LD_LIBRARY_PATH=/snap/core20/current/lib", "HOME=/home/u", "LD_PRELOAD=/snap/something", "LD_DEBUG=libs"}
 	got := sanitizedEnv(env, "GDK_BACKEND=x11")
 	joined := strings.Join(got, "\n")
-	if strings.Contains(joined, "LD_LIBRARY_PATH") || strings.Contains(joined, "LD_PRELOAD") {
-		t.Fatalf("snap loader vars not removed: %v", got)
+	for _, blocked := range []string{"LD_LIBRARY_PATH", "LD_PRELOAD", "LD_DEBUG"} {
+		if strings.Contains(joined, blocked) {
+			t.Fatalf("%s not removed: %v", blocked, got)
+		}
 	}
 	if !strings.Contains(joined, "PATH=/usr/bin") || !strings.Contains(joined, "HOME=/home/u") {
 		t.Fatalf("normal vars lost: %v", got)
