@@ -23,6 +23,9 @@
   - `internal/ui/serial.go`
   - `internal/ui/session_rdp.go`
   - _2026-12-04 12:01:00 UTC — opencode_
+- Add a New folder button to the connections sidebar header for quicker folder creation.
+  - `internal/ui/shell.go`
+  - _2026-12-04 12:02:00 UTC — opencode_
 
 ## 2026-12-01
 
