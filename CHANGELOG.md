@@ -108,6 +108,14 @@
 - Disable WebKit DMA-BUF renderer for embedded webview to avoid blank pages on some systems.
   - `internal/protocol/webview/webview.go`
   - _2026-12-04 12:33:00 UTC — opencode_
+- Add an Edit action to the connection context menu to open the config panel.
+  - `internal/ui/menu.go`
+  - `internal/ui/actions.go`
+  - `internal/ui/actions_test.go`
+  - _2026-12-04 12:40:00 UTC — opencode_
+- Add a hide icon to the config panel header.
+  - `internal/ui/properties.go`
+  - _2026-12-04 12:41:00 UTC — opencode_
 
 ## 2026-12-01
 
