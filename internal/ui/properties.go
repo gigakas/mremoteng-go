@@ -199,7 +199,7 @@ func welcomeHelpRowContent(row welcomeHelpRow) fyne.CanvasObject {
 
 // welcomeSessionNotice states what works today. It used to claim that sessions
 // were unimplemented, which stopped being true several stages ago.
-var welcomeSessionNotice = "SSH, RDP, VNC, Telnet, RAW, rlogin and HTTP work today; RDP needs xfreerdp3 on the PATH."
+var welcomeSessionNotice = "SSH, RDP, VNC, Telnet, RAW, rlogin, SERIAL and HTTP/HTTPS work today; RDP needs xfreerdp3 on the PATH."
 
 // welcomeContent is the start page shown when no session tab is open.
 func welcomeContent() fyne.CanvasObject {

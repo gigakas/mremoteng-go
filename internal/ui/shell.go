@@ -466,15 +466,14 @@ func aboutText() string {
 	}
 	builder.WriteString("Available:\n")
 	builder.WriteString("  SSH (known_hosts, agent/key/password, terminal, scrollback)\n")
-	builder.WriteString("  RDP (FreeRDP embedded in the tab, redirections, gateway flags)\n")
-	builder.WriteString("  VNC, Telnet, RAW, rlogin, HTTP handoff\n")
+	builder.WriteString("  RDP (FreeRDP embedded in the tab, redirections, gateway)\n")
+	builder.WriteString("  VNC, Telnet, RAW, rlogin, SERIAL, HTTP/HTTPS (embedded webview)\n")
 	builder.WriteString("  Profiles with folders, defaults and inheritance\n")
 	builder.WriteString("  mRemoteNG XML/CSV import and export\n")
 	builder.WriteString("  Encrypted credential vault, activity log, diagnostics\n\n")
 	builder.WriteString("Pending:\n")
-	builder.WriteString("  Serial ports and embedded webview\n")
-	builder.WriteString("  RD Gateway user interface, session restore\n")
-	builder.WriteString("  Flatpak/rpm packages and the Windows port\n")
+	builder.WriteString("  Terminal modifier-key input\n")
+	builder.WriteString("  rpm/Flatpak packages (scripts ready) and the Windows port\n")
 	return builder.String()
 }
 
