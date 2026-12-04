@@ -116,6 +116,9 @@
 - Add a hide icon to the config panel header.
   - `internal/ui/properties.go`
   - _2026-12-04 12:41:00 UTC — opencode_
+- Update context menu test for the new Edit action.
+  - `internal/ui/tree_test.go`
+  - _2026-12-04 12:42:00 UTC — opencode_
 
 ## 2026-12-01
 
