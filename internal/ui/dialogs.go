@@ -34,8 +34,13 @@ func (s *screen) showModal(content fyne.CanvasObject, size fyne.Size) *modal {
 	popup := widget.NewModalPopUp(padded, s.win.Canvas())
 	width := size.Width
 	height := size.Height
-	if minH := padded.MinSize().Height; minH > 0 && minH < height {
-		height = minH
+	// Fit small dialogs to content so they don't leave a large empty area below the
+	// buttons. Large dialogs keep their requested height: scrollable content reports
+	// a small MinSize but still needs the room.
+	if size.Height <= 360 {
+		if minH := padded.MinSize().Height; minH > 0 && minH < height {
+			height = minH
+		}
 	}
 	popup.Resize(fyne.NewSize(width, height))
 	popup.Show()

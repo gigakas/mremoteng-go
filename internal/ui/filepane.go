@@ -551,10 +551,10 @@ func (p *filePane) rowOpened(row *fileRow) {
 // Column widths in pixels. The header and every row are laid out through
 // columns(), so a title sits exactly over its data whatever the content is.
 const (
-	iconColumnWidth = 26
+	iconColumnWidth = 30
 	sizeColumnWidth = 92
 	dateColumnWidth = 130
-	fileRowHeight   = 26
+	fileRowHeight   = 30
 )
 
 // columns lays out one line of a pane: a fixed icon slot, the name filling the
@@ -612,6 +612,7 @@ func fileIcon() fyne.Resource { return theme.NewThemedResource(theme.FileIcon())
 
 // apply fills the row for entry.
 func (r *fileRow) apply(entry fileEntry) {
+	r.name.TextStyle = fyne.TextStyle{Bold: entry.IsDir}
 	if entry.IsDir {
 		r.icon.SetResource(folderIcon())
 		r.name.SetText(entry.Name + "/")
@@ -622,6 +623,7 @@ func (r *fileRow) apply(entry fileEntry) {
 		r.size.SetText(formatSize(entry.Size))
 	}
 	r.date.SetText(formatModified(entry.Modified))
+	r.name.Refresh()
 }
 
 // setSelected paints or clears the selection background.
