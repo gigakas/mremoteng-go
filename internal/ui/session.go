@@ -55,9 +55,10 @@ type sessionPanel struct {
 	rdpOptions *hintButton
 	copyScreen *hintButton
 
-	slot  *fyne.Container
-	term  *termWidget
-	shell shellSession
+	slot    *fyne.Container
+	message *widget.Label
+	term    *termWidget
+	shell   shellSession
 
 	rdp     rdpSession
 	stream  streamSession
@@ -121,7 +122,9 @@ func (s *screen) newSessionPanel(profile profiles.Profile) *sessionPanel {
 	panel.copyScreen = newHintButton(theme.ContentCopyIcon(), "Copy the terminal contents to the clipboard", panel.copyTerminalScreen, panel.screen.hint)
 	panel.copyScreen.Importance = widget.LowImportance
 	panel.rdpOptions.Importance = widget.LowImportance
-	panel.slot = container.NewStack(widget.NewLabel("The interactive terminal appears here after Connect."))
+	panel.message = widget.NewLabel("Session not connected yet. Press Connect to start.")
+	panel.message.Wrapping = fyne.TextWrapWord
+	panel.slot = container.NewStack(panel.message)
 	return panel
 }
 
@@ -580,5 +583,15 @@ func (p *sessionPanel) setStatus(text string) {
 }
 
 func (p *sessionPanel) setProblem(text string) {
+	p.showMessage(text, widget.DangerImportance)
 	p.screen.setProblem(text)
+}
+
+func (p *sessionPanel) showMessage(text string, importance widget.Importance) {
+	if p.message == nil {
+		return
+	}
+	p.message.Text = text
+	p.message.Importance = importance
+	p.message.Refresh()
 }

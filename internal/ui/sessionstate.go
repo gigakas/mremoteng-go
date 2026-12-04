@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/widget"
 )
 
 // This file owns the connection state a session tab shows. Each protocol has
@@ -19,6 +20,7 @@ import (
 // contacted.
 func (p *sessionPanel) setConnecting(status string) {
 	p.connect.Disable()
+	p.showMessage(status, widget.MediumImportance)
 	p.setStatus(status)
 }
 
@@ -45,6 +47,7 @@ func (p *sessionPanel) setConnected(connected bool) {
 		p.disconnect.Disable()
 	}
 	p.password.Enable()
+	p.showMessage("Session not connected yet. Press Connect to start.", widget.LowImportance)
 	p.restoreConfig()
 }
 
