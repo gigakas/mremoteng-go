@@ -257,8 +257,11 @@ func (s *screen) refreshEmbeddedVisibility() {
 // applyEmbeddedVisibility is the one rule both the tab switch and the dialog close
 // follow: an embedded session is visible exactly when its tab is the selected one.
 func (s *screen) applyEmbeddedVisibility(selected *container.TabItem) {
-	for id, panel := range s.panels {
-		panel.setEmbeddedVisible(s.openTabs[id] == selected)
+	for id := range s.panels {
+		visible := s.openTabs[id] == selected
+		for _, panel := range s.tabPanels(id) {
+			panel.setEmbeddedVisible(visible)
+		}
 	}
 }
 

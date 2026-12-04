@@ -13,10 +13,16 @@ import (
 func (s *screen) tabSelected(item *container.TabItem) {
 	s.applyEmbeddedVisibility(item)
 	s.applyTerminalVisibility(item)
-	for id, panel := range s.panels {
-		if s.openTabs[id] == item && panel.term != nil {
-			// The terminal of the selected tab owns the keyboard.
-			panel.term.focus()
+	for id := range s.panels {
+		if s.openTabs[id] != item {
+			continue
+		}
+		for _, panel := range s.tabPanels(id) {
+			if panel.term != nil {
+				// The terminal of the selected tab owns the keyboard.
+				panel.term.focus()
+				break
+			}
 		}
 	}
 	s.rememberSessions()
