@@ -68,7 +68,7 @@ func TestRowMenu_FolderOffersFolderActions(t *testing.T) {
 	for _, item := range menu.Items {
 		labels = append(labels, item.Label)
 	}
-	want := []string{"Folder defaults", "New folder inside", "Move up", "Move down", "Rename folder", "Delete folder"}
+	want := []string{"Folder defaults", "New folder inside", "New connection inside", "Move up", "Move down", "Rename folder", "Delete folder"}
 	if len(labels) != len(want) {
 		t.Fatalf("menu = %v, want %v", labels, want)
 	}

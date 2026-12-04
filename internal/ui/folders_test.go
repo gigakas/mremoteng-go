@@ -239,3 +239,43 @@ func TestInheritanceToggles_ShowEffectiveValuesAndPersist(t *testing.T) {
 		t.Error("resolved port does not come from the folder")
 	}
 }
+
+func TestStartNewInFolder_PrefillsFolderAndShowsProperties(t *testing.T) {
+	store := &fakeStore{folders: []string{"Team/Sub"}}
+	s := newTestScreen(t, store)
+
+	s.startNewInFolder("Team/Sub")
+
+	if !s.propertiesVisible {
+		t.Error("Config panel is hidden after starting a new connection in a folder")
+	}
+	if s.props.folder.Text != "Team/Sub" {
+		t.Errorf("folder = %q, want Team/Sub", s.props.folder.Text)
+	}
+	if s.selected != "" || s.selectedUID != "" {
+		t.Errorf("selection = %q/%q, want a fresh editor", s.selected, s.selectedUID)
+	}
+	if !strings.Contains(s.status.Text, "Team/Sub") {
+		t.Errorf("status = %q, want the target folder", s.status.Text)
+	}
+}
+
+func TestRowMenu_FolderNewConnectionInside_PrefillsFolder(t *testing.T) {
+	store := &fakeStore{folders: []string{"Production"}}
+	s := newTestScreen(t, store)
+	menu := s.rowMenu(folderUID("Production"))
+	var action func()
+	for _, item := range menu.Items {
+		if item.Label == "New connection inside" {
+			action = item.Action
+			break
+		}
+	}
+	if action == nil {
+		t.Fatal("folder menu is missing New connection inside")
+	}
+	action()
+	if s.props.folder.Text != "Production" {
+		t.Errorf("folder = %q, want Production", s.props.folder.Text)
+	}
+}

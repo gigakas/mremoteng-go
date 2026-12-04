@@ -23,6 +23,9 @@ func (s *screen) rowMenu(uid string) *fyne.Menu {
 			fyne.NewMenuItem("New folder inside", func() {
 				s.withDiscardGuard(func() { s.createFolderInside(folder) })
 			}),
+			fyne.NewMenuItem("New connection inside", func() {
+				s.withDiscardGuard(func() { s.startNewInFolder(folder) })
+			}),
 			s.orderItem("Move up", uid, -1),
 			s.orderItem("Move down", uid, 1),
 			fyne.NewMenuItem("Rename folder", func() {

@@ -153,16 +153,35 @@ func (s *screen) startNew() {
 	s.resetEditor()
 }
 
+// startNewInFolder opens a fresh Config panel with the Folder field prefilled, so a
+// connection created from a folder row lands inside it.
+func (s *screen) startNewInFolder(folder string) {
+	s.showProperties()
+	s.resetEditorInFolder(folder)
+}
+
 // resetEditor clears the Config panel without changing its visibility; startup
 // uses it so the panel stays hidden until the user asks for it.
 func (s *screen) resetEditor() {
+	s.resetEditorInFolder("")
+}
+
+// resetEditorInFolder clears the Config panel and pre-fills the folder so a
+// connection can be created inside a known location.
+func (s *screen) resetEditorInFolder(folder string) {
 	s.selected = ""
 	s.selectedUID = ""
 	s.suppressTree = true
 	s.tree.UnselectAll()
 	s.suppressTree = false
-	s.populate(s.newConnectionProfile())
-	s.setStatus("New connection: fill in the Config panel, then Save.")
+	profile := s.newConnectionProfile()
+	profile.Folder = folder
+	s.populate(profile)
+	if folder == "" {
+		s.setStatus("New connection: fill in the Config panel, then Save.")
+		return
+	}
+	s.setStatus("New connection in " + folder + ": fill in the Config panel, then Save.")
 }
 
 // refreshInheritance shows the inherited values as placeholders and locks the
