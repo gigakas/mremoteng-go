@@ -73,6 +73,9 @@
   - `internal/ui/session.go`
   - `internal/ui/actions_test.go`
   - _2026-12-04 12:13:00 UTC — opencode_
+- Reduce keyboard shortcuts and About dialog height to avoid extra bottom space.
+  - `internal/ui/shell.go`
+  - _2026-12-04 12:14:00 UTC — opencode_
 
 ## 2026-12-01
 
