@@ -86,6 +86,9 @@
   - `internal/ui/session.go`
   - `internal/ui/shell_tabs.go`
   - _2026-12-04 12:16:00 UTC — opencode_
+- Force the webview helper to use the GTK X11 backend so it can embed into the X11 host window.
+  - `cmd/mremoteng-webview/main.go`
+  - _2026-12-04 12:17:00 UTC — opencode_
 
 ## 2026-12-01
 
