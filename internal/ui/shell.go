@@ -196,9 +196,11 @@ func (s *screen) build() fyne.CanvasObject {
 	s.notificationsButton.Importance = widget.LowImportance
 
 	sidebarTitle := widget.NewLabelWithStyle("Connections", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	newFolder := newHintButton(theme.FolderNewIcon(), "Create a new folder", s.requestNewFolder, s.hint)
+	newFolder.Importance = widget.LowImportance
 	quick := newHintButton(theme.ContentAddIcon(), "Quick connect without saving a connection", s.requestQuickConnect, s.hint)
 	quick.Importance = widget.LowImportance
-	sidebarHeader := container.NewVBox(container.NewBorder(nil, nil, sidebarTitle, quick), s.filter)
+	sidebarHeader := container.NewVBox(container.NewBorder(nil, nil, sidebarTitle, container.NewHBox(newFolder, quick)), s.filter)
 	left := container.NewBorder(container.NewPadded(sidebarHeader), container.NewPadded(s.counts), nil, nil, s.tree)
 	s.right = container.NewBorder(nil, s.props.box, nil, nil, s.tabs)
 	if !s.propertiesVisible {
