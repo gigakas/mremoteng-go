@@ -463,7 +463,7 @@ func (s *screen) showKeyboardShortcuts() {
 		label,
 		container.NewHBox(layout.NewSpacer(), close),
 	)
-	popup = s.showModal(content, fyne.NewSize(620, 420))
+	popup = s.showModal(content, fyne.NewSize(560, 400))
 }
 
 func (s *screen) showAbout() {
@@ -473,13 +473,15 @@ func (s *screen) showAbout() {
 	contact := widget.NewHyperlink(ContactAddress, aboutHyperlink())
 
 	var popup *modal
+	close := widget.NewButton("Close", func() { popup.Hide() })
+	close.Importance = widget.HighImportance
 	content := container.NewVBox(
 		title,
 		details,
 		container.NewHBox(widget.NewLabel("Contact:"), contact),
-		container.NewHBox(widget.NewButton("Close", func() { popup.Hide() })),
+		container.NewHBox(layout.NewSpacer(), close),
 	)
-	popup = s.showModal(content, fyne.NewSize(620, 360))
+	popup = s.showModal(content, fyne.NewSize(620, 400))
 }
 
 // aboutHyperlink is the mailto URL used by the contact link.
