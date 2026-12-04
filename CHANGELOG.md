@@ -124,6 +124,9 @@
   - `internal/ui/log.go`
   - `internal/ui/notifications.go`
   - _2026-12-04 12:45:00 UTC — opencode_
+- Allow only one active tool panel at a time, keeping the sidebar independent.
+  - `internal/ui/shell.go`
+  - _2026-12-04 12:47:00 UTC — opencode_
 
 ## 2026-12-01
 
