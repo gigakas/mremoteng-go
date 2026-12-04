@@ -46,6 +46,21 @@ func (s *screen) registerControlShortcuts() {
 				s.win.Canvas().Focus(s.filter)
 			}
 		})
+	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyN, Modifier: fyne.KeyModifierControl},
+		func(fyne.Shortcut) {
+			if !s.terminalFocused() {
+				s.requestNew()
+			}
+		})
+	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyS, Modifier: fyne.KeyModifierControl},
+		func(fyne.Shortcut) {
+			if !s.terminalFocused() {
+				s.save()
+			}
+		})
+	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyDelete}, func(fyne.Shortcut) { s.deleteTreeSelection() })
+	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyReturn}, func(fyne.Shortcut) { s.activateTreeSelection() })
+	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyEnter}, func(fyne.Shortcut) { s.activateTreeSelection() })
 }
 
 // sendKeySequenceToFocused writes raw bytes to the focused terminal. It is how keys the
@@ -95,4 +110,53 @@ func (s *screen) sendControlToFocused(key fyne.KeyName) {
 	if code, known := controlCodes[key]; known {
 		term.sendBytes([]byte{code})
 	}
+}
+
+// terminalFocused reports whether a terminal widget owns the keyboard, so global
+// shortcuts do not steal keys from an active session.
+func (s *screen) terminalFocused() bool {
+	_, ok := s.focusedTerminal()
+	return ok
+}
+
+// deleteTreeSelection deletes the selected tree row when the tree has keyboard
+// focus.
+func (s *screen) deleteTreeSelection() {
+	canvas := s.win.Canvas()
+	if canvas == nil || canvas.Focused() != s.tree {
+		return
+	}
+	uid := s.selectedUID
+	if uid == "" {
+		return
+	}
+	if isFolderUID(uid) {
+		s.withDiscardGuard(func() {
+			s.focusFolder(uid)
+			s.requestDeleteFolder()
+		})
+		return
+	}
+	profile, known := s.index.profiles[uid]
+	if !known {
+		return
+	}
+	s.withDiscardGuard(func() {
+		s.focusConnection(profile)
+		s.requestDelete()
+	})
+}
+
+// activateTreeSelection opens the selected connection or folder when the tree has
+// keyboard focus, so Enter acts like activating the row.
+func (s *screen) activateTreeSelection() {
+	canvas := s.win.Canvas()
+	if canvas == nil || canvas.Focused() != s.tree {
+		return
+	}
+	uid := s.selectedUID
+	if uid == "" {
+		return
+	}
+	s.rowActivated(uid)
 }

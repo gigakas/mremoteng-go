@@ -273,3 +273,37 @@ func TestDuplicateConnection_OpensUnsavedCopyInConfigPanel(t *testing.T) {
 		t.Error("duplicate draft should not be dirty until edited")
 	}
 }
+
+func TestActivateTreeSelection_TreeFocusedConnection_OpensConnection(t *testing.T) {
+	connection := sampleProfile(t, "Web", "", "SSH", "web.example.com", 22)
+	s := newTestScreen(t, &fakeStore{profiles: []profiles.Profile{connection}})
+	s.selectUID(connectionUID(connection.ID))
+	s.selectedUID = connectionUID(connection.ID)
+	s.win.Canvas().Focus(s.tree)
+
+	s.activateTreeSelection()
+
+	if s.selected != connection.ID {
+		t.Fatalf("selected = %q, want %q", s.selected, connection.ID)
+	}
+	if _, open := s.openTabs[connection.ID]; !open {
+		t.Error("connection tab was not opened by Enter on tree")
+	}
+}
+
+func TestDeleteTreeSelection_TreeFocusedConnection_RequestsDelete(t *testing.T) {
+	connection := sampleProfile(t, "Web", "", "SSH", "web.example.com", 22)
+	confirm := &fakeConfirm{accept: false}
+	s := newTestScreen(t, &fakeStore{profiles: []profiles.Profile{connection}})
+	s.confirm = confirm.ask
+	s.selectUID(connectionUID(connection.ID))
+	s.selectedUID = connectionUID(connection.ID)
+	s.selected = connection.ID
+	s.win.Canvas().Focus(s.tree)
+
+	s.deleteTreeSelection()
+
+	if len(confirm.asked) != 1 {
+		t.Fatalf("confirmations = %d, want 1", len(confirm.asked))
+	}
+}
