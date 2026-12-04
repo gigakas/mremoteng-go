@@ -24,6 +24,9 @@ static GtkWidget *plug_view = NULL;
 // start creates the plug inside the given window and loads url. It returns a non-zero
 // code when GTK cannot even start, which the Go side reports on stderr.
 static int start(unsigned long window, const char *url) {
+	// The host window is X11 (XWayland on a Wayland desktop), so the plug must use
+	// the X11 backend; the default Wayland backend cannot embed into an X11 window.
+	gdk_set_allowed_backends("x11");
 	if (!gtk_init_check(NULL, NULL)) {
 		return 1;
 	}
