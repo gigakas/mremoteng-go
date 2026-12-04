@@ -141,6 +141,9 @@
 - Make notifications panel actionable per line by copying the selected notification.
   - `internal/ui/notifications.go`
   - _2026-12-04 12:54:00 UTC — opencode_
+- Bump version to 0.6.13-linux-preview.
+  - `VERSION`
+  - _2026-12-04 13:00:00 UTC — opencode_
 
 ## 2026-12-01
 
