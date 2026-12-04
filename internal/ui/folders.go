@@ -66,10 +66,12 @@ const (
 // showTextDialog asks for a single line of text in a fixed-size popup.
 func (s *screen) showTextDialog(title, confirm string, entry *widget.Entry, onConfirm func()) {
 	var popup *modal
-	confirmBtn := widget.NewButton(confirm, func() {
+	submit := func() {
 		popup.Hide()
 		onConfirm()
-	})
+	}
+	entry.OnSubmitted = func(string) { submit() }
+	confirmBtn := widget.NewButton(confirm, submit)
 	confirmBtn.Importance = widget.HighImportance
 	cancelBtn := widget.NewButton("Cancel", func() { popup.Hide() })
 	content := container.NewVBox(
@@ -78,6 +80,7 @@ func (s *screen) showTextDialog(title, confirm string, entry *widget.Entry, onCo
 		container.NewHBox(layout.NewSpacer(), cancelBtn, confirmBtn),
 	)
 	popup = s.showModal(content, fyne.NewSize(textDialogWidth, textDialogHeight))
+	s.win.Canvas().Focus(entry)
 }
 
 // requestFolderDefaults edits the values a folder shares with its descendants.
