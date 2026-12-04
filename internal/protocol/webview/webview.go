@@ -63,9 +63,12 @@ func Launch(windowID uint64, url string, options Options) (*Session, error) {
 	// GTK backend has to be X11 as well: with the Wayland backend GtkPlug refuses to
 	// embed and the helper dies.
 	//
-	// LD_* variables are dropped because a snap-injected loader path breaks system
-	// binaries with symbol-lookup errors (for example core20 libpthread).
-	cmd.Env = sanitizedEnv(os.Environ(), "GDK_BACKEND=x11")
+	// LD_* and snap GTK/GIO module variables are dropped because a snap-injected
+	// loader/module path breaks system binaries (for example core20 libpthread).
+	//
+	// WEBKIT_DISABLE_DMABUF_RENDERER avoids blank WebKit views on some GPU/Wayland
+	// setups where DMA-BUF rendering fails silently.
+	cmd.Env = sanitizedEnv(os.Environ(), "GDK_BACKEND=x11", "WEBKIT_DISABLE_DMABUF_RENDERER=1")
 	session := &Session{cmd: cmd, done: make(chan struct{})}
 	output, err := cmd.StderrPipe()
 	if err != nil {
