@@ -56,6 +56,14 @@
   - `internal/ui/shell_shortcuts.go`
   - `internal/ui/actions_test.go`
   - _2026-12-04 12:09:00 UTC — opencode_
+- Connect the selected disconnected session when Enter is pressed and no text input is focused.
+  - `internal/ui/shell_shortcuts.go`
+  - `internal/ui/actions_test.go`
+  - _2026-12-04 12:10:00 UTC — opencode_
+- Add Help > Keyboard shortcuts dialog listing the main window shortcuts.
+  - `internal/ui/shell.go`
+  - `internal/ui/screen_test.go`
+  - _2026-12-04 12:11:00 UTC — opencode_
 
 ## 2026-12-01
 
