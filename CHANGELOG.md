@@ -97,6 +97,10 @@
   - `internal/protocol/webview/webview.go`
   - `internal/protocol/webview/webview_test.go`
   - _2026-12-04 12:19:00 UTC — opencode_
+- Drop all LD_* variables when launching the webview helper to avoid snap loader contamination.
+  - `internal/protocol/webview/webview.go`
+  - `internal/protocol/webview/webview_test.go`
+  - _2026-12-04 12:20:00 UTC — opencode_
 
 ## 2026-12-01
 
