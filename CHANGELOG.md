@@ -64,6 +64,11 @@
   - `internal/ui/shell.go`
   - `internal/ui/screen_test.go`
   - _2026-12-04 12:11:00 UTC — opencode_
+- Allow Enter to connect from the session password field and shrink the shortcuts dialog to fit content.
+  - `internal/ui/shell_shortcuts.go`
+  - `internal/ui/actions_test.go`
+  - `internal/ui/shell.go`
+  - _2026-12-04 12:12:00 UTC — opencode_
 
 ## 2026-12-01
 
