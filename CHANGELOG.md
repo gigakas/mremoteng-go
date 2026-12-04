@@ -69,6 +69,10 @@
   - `internal/ui/actions_test.go`
   - `internal/ui/shell.go`
   - _2026-12-04 12:12:00 UTC — opencode_
+- Connect when Enter is pressed in the session password field.
+  - `internal/ui/session.go`
+  - `internal/ui/actions_test.go`
+  - _2026-12-04 12:13:00 UTC — opencode_
 
 ## 2026-12-01
 
