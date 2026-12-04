@@ -89,6 +89,10 @@
 - Force the webview helper to use the GTK X11 backend so it can embed into the X11 host window.
   - `cmd/mremoteng-webview/main.go`
   - _2026-12-04 12:17:00 UTC — opencode_
+- Allow HTTP/HTTPS connections to use a full URL entered in the host field.
+  - `internal/ui/webview.go`
+  - `internal/ui/webview_test.go`
+  - _2026-12-04 12:18:00 UTC — opencode_
 
 ## 2026-12-01
 
