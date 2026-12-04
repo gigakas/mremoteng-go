@@ -82,6 +82,10 @@
   - `internal/ui/panes.go`
   - `internal/ui/panes_test.go`
   - _2026-12-04 12:15:00 UTC — opencode_
+- Hide embedded webview and RDP windows for split panes when switching tabs.
+  - `internal/ui/session.go`
+  - `internal/ui/shell_tabs.go`
+  - _2026-12-04 12:16:00 UTC — opencode_
 
 ## 2026-12-01
 
