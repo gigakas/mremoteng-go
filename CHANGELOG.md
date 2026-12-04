@@ -105,6 +105,9 @@
   - `internal/protocol/webview/webview.go`
   - `internal/protocol/webview/webview_test.go`
   - _2026-12-04 12:30:00 UTC — opencode_
+- Disable WebKit DMA-BUF renderer for embedded webview to avoid blank pages on some systems.
+  - `internal/protocol/webview/webview.go`
+  - _2026-12-04 12:33:00 UTC — opencode_
 
 ## 2026-12-01
 
