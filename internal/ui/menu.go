@@ -58,6 +58,9 @@ func (s *screen) rowMenu(uid string) *fyne.Menu {
 		fyne.NewMenuItem("Open", func() {
 			s.withDiscardGuard(func() { s.openConnection(profile) })
 		}),
+		fyne.NewMenuItem("Edit", func() {
+			s.withDiscardGuard(func() { s.editConnection(profile) })
+		}),
 		fyne.NewMenuItem("Duplicate", func() {
 			s.withDiscardGuard(func() { s.duplicateConnection(profile) })
 		}),

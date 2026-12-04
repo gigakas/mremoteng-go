@@ -356,3 +356,24 @@ func TestPasswordEntry_Submit_Connects(t *testing.T) {
 		t.Fatalf("status = %q, want a connect attempt from password submit", s.status.Text)
 	}
 }
+
+func TestEditConnection_LoadsConfigWithoutOpeningTab(t *testing.T) {
+	profile := sampleProfile(t, "DB", "Prod", "SSH", "db.example.com", 22)
+	s := newTestScreen(t, &fakeStore{profiles: []profiles.Profile{profile}})
+
+	s.hideProperties()
+	s.editConnection(profile)
+
+	if !s.propertiesVisible {
+		t.Fatal("editConnection did not show the config panel")
+	}
+	if s.props.name.Text != "DB" || s.props.host.Text != "db.example.com" {
+		t.Fatalf("config panel = %q/%q, want selected profile", s.props.name.Text, s.props.host.Text)
+	}
+	if len(s.tabs.Items) != 1 || s.tabs.Items[0] != s.welcome {
+		t.Fatalf("tabs opened = %d, want only welcome tab", len(s.tabs.Items))
+	}
+	if s.selected != profile.ID {
+		t.Fatalf("selected = %q, want %q", s.selected, profile.ID)
+	}
+}

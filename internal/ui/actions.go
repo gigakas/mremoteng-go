@@ -160,6 +160,15 @@ func (s *screen) startNewInFolder(folder string) {
 	s.resetEditorInFolder(folder)
 }
 
+// editConnection loads a connection into the Config panel for editing without
+// opening a session tab.
+func (s *screen) editConnection(profile profiles.Profile) {
+	s.showProperties()
+	s.focusConnection(profile)
+	s.populate(profile)
+	s.setStatus("Editing " + s.endpointSummary(profile) + ".")
+}
+
 // duplicateConnection opens a copy of the profile in the Config panel as a new,
 // unsaved connection so the user can review it before saving.
 func (s *screen) duplicateConnection(profile profiles.Profile) {
