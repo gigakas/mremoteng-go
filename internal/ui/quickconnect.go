@@ -27,10 +27,14 @@ func (s *screen) requestQuickConnect() {
 	port.SetPlaceHolder(strconv.Itoa(profiles.DefaultPort(profiles.SSH)))
 
 	var popup *modal
-	connect := widget.NewButton("Connect", func() {
+	submit := func() {
 		popup.Hide()
 		s.quickConnect(host.Text, protocol.Selected, port.Text, user.Text)
-	})
+	}
+	host.OnSubmitted = func(string) { submit() }
+	port.OnSubmitted = func(string) { submit() }
+	user.OnSubmitted = func(string) { submit() }
+	connect := widget.NewButton("Connect", submit)
 	connect.Importance = widget.HighImportance
 	content := container.NewVBox(
 		widget.NewLabelWithStyle("Quick connect", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
@@ -38,6 +42,7 @@ func (s *screen) requestQuickConnect() {
 		container.NewHBox(layout.NewSpacer(), widget.NewButton("Cancel", func() { popup.Hide() }), connect),
 	)
 	popup = s.showModal(content, fyne.NewSize(textDialogWidth, 320))
+	s.win.Canvas().Focus(host)
 }
 
 // quickConnect validates the ad-hoc endpoint and opens a temporary session tab.
