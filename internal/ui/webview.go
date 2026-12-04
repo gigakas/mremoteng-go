@@ -3,6 +3,7 @@ package ui
 import (
 	"net"
 	"strconv"
+	"strings"
 
 	"github.com/mRemoteNG/mremoteng-go/internal/profiles"
 	webviewclient "github.com/mRemoteNG/mremoteng-go/internal/protocol/webview"
@@ -27,6 +28,10 @@ func defaultWebLauncher(windowID uint64, url string) (webSession, error) {
 // own, so they stay out of the URL.
 func (p *sessionPanel) httpURL() string {
 	resolved := p.screen.resolve(p.profile)
+	host := strings.TrimSpace(resolved.Host)
+	if strings.HasPrefix(host, "http://") || strings.HasPrefix(host, "https://") {
+		return host
+	}
 	scheme := "http://"
 	port := resolved.Port
 	if port == 0 {
@@ -36,9 +41,9 @@ func (p *sessionPanel) httpURL() string {
 		scheme = "https://"
 	}
 	if port == 80 || port == 443 {
-		return scheme + resolved.Host
+		return scheme + host
 	}
-	return scheme + net.JoinHostPort(resolved.Host, strconv.Itoa(port))
+	return scheme + net.JoinHostPort(host, strconv.Itoa(port))
 }
 
 // connectHTTP embeds the page in the tab.

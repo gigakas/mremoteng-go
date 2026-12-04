@@ -69,6 +69,16 @@ func TestHTTPURL_KeepsTheSchemePortsOutOfTheAddress(t *testing.T) {
 	}
 }
 
+func TestHTTPURL_HostWithScheme_UsesHostAsIs(t *testing.T) {
+	s := newTestScreen(t, &fakeStore{})
+	profile := httpProfile(t, 8080)
+	profile.Host = "https://intranet.example.com:8443/app"
+	panel := s.newSessionPanel(profile)
+	if got := panel.httpURL(); got != profile.Host {
+		t.Fatalf("URL = %q, want %q", got, profile.Host)
+	}
+}
+
 // TestConnectHTTP_EmbedsTheViewInTheTab is the feature: the page lives in the tab, in a
 // window the application owns, instead of a browser window.
 func TestConnectHTTP_EmbedsTheViewInTheTab(t *testing.T) {
