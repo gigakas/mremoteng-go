@@ -38,7 +38,12 @@ func (p *sessionPanel) setConnected(connected bool) {
 		return
 	}
 	p.connect.Enable()
-	p.disconnect.Disable()
+	// A split pane can still be closed after its session ends; the last pane of
+	// the tab stays, because it is where the next session is started.
+	p.disconnect.Enable()
+	if p.pane == nil || p.pane.parent == nil {
+		p.disconnect.Disable()
+	}
 	p.password.Enable()
 	p.restoreConfig()
 }

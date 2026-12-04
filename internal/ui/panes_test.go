@@ -367,3 +367,24 @@ func TestPaneLayout_Validate_RejectsADividerOutsideTheRange(t *testing.T) {
 		t.Errorf("a valid divider was refused: %v", err)
 	}
 }
+
+func TestSetConnected_DisconnectedSplitPane_KeepsCloseEnabled(t *testing.T) {
+	s, panel := openSplitTestTab(t)
+	s.splitPane(panel, true)
+	second := s.tabPanels(panel.profile.ID)[1]
+	liveTestSession(second)
+	second.setConnected(true)
+	second.setConnected(false)
+
+	if second.disconnect.Disabled() {
+		t.Fatal("disconnect/close button is disabled for a disconnected split pane")
+	}
+	if panel.disconnect.Disabled() {
+		t.Fatal("disconnect/close button is disabled for the original split pane")
+	}
+
+	s.closePane(second)
+	if len(s.tabPanels(panel.profile.ID)) != 1 {
+		t.Fatal("disconnected split pane could not be closed")
+	}
+}

@@ -91,6 +91,9 @@ func (s *screen) addPane(p *sessionPanel, sideBySide bool) (*sessionPanel, bool)
 	}
 	leaf.sideBySide = sideBySide
 	leaf.view.Refresh()
+	// Both panes now live in a split, so either can be closed even when idle.
+	p.disconnect.Enable()
+	dup.disconnect.Enable()
 	return dup, true
 }
 

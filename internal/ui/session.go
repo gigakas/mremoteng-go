@@ -447,6 +447,11 @@ func (p *sessionPanel) hasSession() bool {
 // group, so asking on every disconnect would be noise while the group is still on
 // screen. The question is kept for the last session of the group.
 func (p *sessionPanel) requestDisconnect() {
+	// A disconnected split pane has nothing to end; closing it just frees the space.
+	if !p.hasSession() && p.pane != nil && p.pane.parent != nil {
+		p.closeSelf()
+		return
+	}
 	end := p.closeSelf
 	if p.screen.liveSessionsInTab(p) > 0 {
 		end()
