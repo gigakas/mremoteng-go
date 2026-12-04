@@ -138,3 +138,23 @@ func TestNotificationsHint_CountsTheWaitingProblems(t *testing.T) {
 		t.Errorf("hint(4) = %q, want the plural", got)
 	}
 }
+
+func TestNotificationPanel_Copy_CopiesRenderedHistory(t *testing.T) {
+	s := newTestScreen(t, &fakeStore{})
+	s.setProblem("first problem")
+	s.setProblem("second problem")
+
+	test.Tap(s.notificationPanel.copy)
+
+	clipboard := s.clipboard()
+	if clipboard == nil {
+		t.Fatal("clipboard is unavailable")
+	}
+	got := clipboard.Content()
+	if !strings.Contains(got, "first problem") || !strings.Contains(got, "second problem") {
+		t.Errorf("clipboard = %q, want both notifications", got)
+	}
+	if !strings.Contains(s.status.Text, "copied") {
+		t.Errorf("status = %q, want a copy confirmation", s.status.Text)
+	}
+}

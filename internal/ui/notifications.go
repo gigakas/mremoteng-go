@@ -79,6 +79,7 @@ type notificationPanel struct {
 	box   *fyne.Container
 	title *widget.Label
 	text  *widget.Label
+	copy  *widget.Button
 	clear *widget.Button
 }
 
@@ -91,6 +92,18 @@ func newNotificationPanel(s *screen) *notificationPanel {
 	panel.text.Wrapping = fyne.TextWrapOff
 	scroll := container.NewVScroll(panel.text)
 	scroll.SetMinSize(fyne.NewSize(200, 120))
+	panel.copy = widget.NewButton("Copy", func() {
+		text := s.notifications.render()
+		if clipboard := s.clipboard(); clipboard != nil {
+			clipboard.SetContent(text)
+		}
+		if s.notifications.count() == 0 {
+			s.setStatus("No notifications to copy.")
+			return
+		}
+		s.setStatus("Notifications copied to the clipboard.")
+	})
+	panel.copy.Importance = widget.LowImportance
 	panel.clear = widget.NewButton("Clear", func() {
 		s.notifications.clear()
 		panel.refresh(s)
@@ -98,7 +111,7 @@ func newNotificationPanel(s *screen) *notificationPanel {
 		s.setStatus("Notifications cleared.")
 	})
 	panel.clear.Importance = widget.LowImportance
-	header := container.NewBorder(nil, nil, panel.title, panel.clear)
+	header := container.NewBorder(nil, nil, panel.title, container.NewHBox(panel.copy, panel.clear))
 	panel.box = container.NewBorder(container.NewVBox(header, widget.NewSeparator()), nil, nil, nil,
 		container.NewPadded(scroll))
 	return panel
