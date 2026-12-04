@@ -40,6 +40,12 @@ func (s *screen) registerControlShortcuts() {
 		func(fyne.Shortcut) { s.zoomFocusedTerminal(-2) })
 	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.Key0, Modifier: fyne.KeyModifierControl},
 		func(fyne.Shortcut) { s.resetFocusedTerminalZoom() })
+	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyF, Modifier: fyne.KeyModifierControl},
+		func(fyne.Shortcut) {
+			if s.filter != nil {
+				s.win.Canvas().Focus(s.filter)
+			}
+		})
 }
 
 // sendKeySequenceToFocused writes raw bytes to the focused terminal. It is how keys the

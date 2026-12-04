@@ -117,6 +117,9 @@ func TestFilter_HidesConnectionsAndEmptyFolders(t *testing.T) {
 	if s.index.connections != 1 {
 		t.Errorf("filtered connections = %d, want 1", s.index.connections)
 	}
+	if s.counts.Text != "1 match" {
+		t.Errorf("counts = %q, want %q", s.counts.Text, "1 match")
+	}
 	if _, known := s.index.folders[folderUID("Production")]; known {
 		t.Error("folder without matches is still in the tree")
 	}
@@ -124,6 +127,9 @@ func TestFilter_HidesConnectionsAndEmptyFolders(t *testing.T) {
 	s.filter.SetText("office.example")
 	if s.index.connections != 0 {
 		t.Errorf("filtered connections = %d, want 0 for an unknown host", s.index.connections)
+	}
+	if s.counts.Text != "No matches" {
+		t.Errorf("counts = %q, want %q", s.counts.Text, "No matches")
 	}
 }
 

@@ -200,7 +200,13 @@ func (s *screen) build() fyne.CanvasObject {
 	newFolder.Importance = widget.LowImportance
 	quick := newHintButton(theme.ContentAddIcon(), "Quick connect without saving a connection", s.requestQuickConnect, s.hint)
 	quick.Importance = widget.LowImportance
-	sidebarHeader := container.NewVBox(container.NewBorder(nil, nil, sidebarTitle, container.NewHBox(newFolder, quick)), s.filter)
+	clearFilter := newHintButton(theme.ContentClearIcon(), "Clear the connection filter", func() {
+		s.filter.SetText("")
+		s.win.Canvas().Focus(s.filter)
+	}, s.hint)
+	clearFilter.Importance = widget.LowImportance
+	filterRow := container.NewBorder(nil, nil, nil, clearFilter, s.filter)
+	sidebarHeader := container.NewVBox(container.NewBorder(nil, nil, sidebarTitle, container.NewHBox(newFolder, quick)), filterRow)
 	left := container.NewBorder(container.NewPadded(sidebarHeader), container.NewPadded(s.counts), nil, nil, s.tree)
 	s.right = container.NewBorder(nil, s.props.box, nil, nil, s.tabs)
 	if !s.propertiesVisible {
@@ -489,7 +495,24 @@ func (s *screen) setCounts() {
 			folders[path] = true
 		}
 	}
-	s.counts.SetText(fmt.Sprintf("%d / %d", len(s.ws.profiles), len(folders)))
+	total := fmt.Sprintf("%d / %d", len(s.ws.profiles), len(folders))
+	if strings.TrimSpace(s.filter.Text) == "" {
+		s.counts.SetText(total)
+		return
+	}
+	matches := 0
+	if s.index != nil {
+		matches = s.index.connections
+	}
+	if matches == 0 {
+		s.counts.SetText("No matches")
+		return
+	}
+	if matches == 1 {
+		s.counts.SetText("1 match")
+		return
+	}
+	s.counts.SetText(fmt.Sprintf("%d matches", matches))
 }
 
 func (s *screen) indexHas(uid string) bool {
