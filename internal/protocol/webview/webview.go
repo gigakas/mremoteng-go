@@ -62,7 +62,10 @@ func Launch(windowID uint64, url string, options Options) (*Session, error) {
 	// The window belongs to X11 — through XWayland when the desktop is Wayland — so the
 	// GTK backend has to be X11 as well: with the Wayland backend GtkPlug refuses to
 	// embed and the helper dies.
-	cmd.Env = append(os.Environ(), "GDK_BACKEND=x11")
+	//
+	// LD_* variables are dropped because a snap-injected loader path breaks system
+	// binaries with symbol-lookup errors (for example core20 libpthread).
+	cmd.Env = sanitizedEnv(os.Environ(), "GDK_BACKEND=x11")
 	session := &Session{cmd: cmd, done: make(chan struct{})}
 	output, err := cmd.StderrPipe()
 	if err != nil {
@@ -98,6 +101,23 @@ func (s *Session) collect(reader interface{ Read([]byte) (int, error) }) {
 			return
 		}
 	}
+}
+
+// sanitizedEnv copies env, drops loader variables that a snap context injects
+// (they make system binaries pick up incompatible snap libraries) and appends
+// extra entries.
+func sanitizedEnv(env []string, extra ...string) []string {
+	out := make([]string, 0, len(env)+len(extra))
+	for _, entry := range env {
+		key, _, _ := strings.Cut(entry, "=")
+		switch key {
+		case "LD_LIBRARY_PATH", "LD_PRELOAD":
+			continue
+		}
+		out = append(out, entry)
+	}
+	out = append(out, extra...)
+	return out
 }
 
 // Output is what the helper wrote to stderr, for a failure report.
