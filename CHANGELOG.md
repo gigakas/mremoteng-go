@@ -93,6 +93,10 @@
   - `internal/ui/webview.go`
   - `internal/ui/webview_test.go`
   - _2026-12-04 12:18:00 UTC — opencode_
+- Sanitize the webview helper launch environment to drop snap loader variables.
+  - `internal/protocol/webview/webview.go`
+  - `internal/protocol/webview/webview_test.go`
+  - _2026-12-04 12:19:00 UTC — opencode_
 
 ## 2026-12-01
 
