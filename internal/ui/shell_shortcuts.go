@@ -4,6 +4,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
 )
 
 // This file holds the window-level keyboard shortcuts that act on the focused
@@ -59,8 +60,8 @@ func (s *screen) registerControlShortcuts() {
 			}
 		})
 	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyDelete}, func(fyne.Shortcut) { s.deleteTreeSelection() })
-	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyReturn}, func(fyne.Shortcut) { s.activateTreeSelection() })
-	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyEnter}, func(fyne.Shortcut) { s.activateTreeSelection() })
+	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyReturn}, func(fyne.Shortcut) { s.handleEnter() })
+	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyEnter}, func(fyne.Shortcut) { s.handleEnter() })
 }
 
 // sendKeySequenceToFocused writes raw bytes to the focused terminal. It is how keys the
@@ -145,6 +146,30 @@ func (s *screen) deleteTreeSelection() {
 		s.focusConnection(profile)
 		s.requestDelete()
 	})
+}
+
+// handleEnter activates the selected tree row when the tree has focus, or connects
+// the selected session when no text input owns the keyboard.
+func (s *screen) handleEnter() {
+	canvas := s.win.Canvas()
+	if canvas == nil {
+		return
+	}
+	if canvas.Focused() == s.tree {
+		s.activateTreeSelection()
+		return
+	}
+	if s.terminalFocused() {
+		return
+	}
+	if _, ok := canvas.Focused().(*widget.Entry); ok {
+		return
+	}
+	panel := s.selectedPanel()
+	if panel == nil || panel.connect == nil || panel.connect.Disabled() {
+		return
+	}
+	panel.connectShell()
 }
 
 // activateTreeSelection opens the selected connection or folder when the tree has

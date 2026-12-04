@@ -307,3 +307,16 @@ func TestDeleteTreeSelection_TreeFocusedConnection_RequestsDelete(t *testing.T) 
 		t.Fatalf("confirmations = %d, want 1", len(confirm.asked))
 	}
 }
+
+func TestHandleEnter_DisconnectedSession_Connects(t *testing.T) {
+	connection := sampleProfile(t, "Web", "", "SSH", "web.example.com", 22)
+	s := newTestScreen(t, &fakeStore{profiles: []profiles.Profile{connection}})
+	s.openConnection(connection)
+	s.win.Canvas().Focus(nil)
+
+	s.handleEnter()
+
+	if !strings.Contains(s.status.Text, "username") {
+		t.Fatalf("status = %q, want a connect attempt (missing username)", s.status.Text)
+	}
+}
