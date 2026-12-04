@@ -45,6 +45,9 @@
   - `internal/ui/shell.go`
   - `internal/ui/properties.go`
   - _2026-12-04 12:06:00 UTC — opencode_
+- Fix About text test to match updated protocol status.
+  - `internal/ui/screen_test.go`
+  - _2026-12-04 12:07:00 UTC — opencode_
 
 ## 2026-12-01
 
