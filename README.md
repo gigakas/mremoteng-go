@@ -59,15 +59,19 @@ status bar has already replaced is still there.
 
 - Narrow (15%), collapsible connection tree with folders addressed by path
   (`Production/Web`), a filter box and expand/collapse from flat status-bar
-  icons or the View menu. Folders persist even while empty, can be renamed
+  icons or the View menu. The filter has a clear button and shows match/no-match
+  counts in the footer. Folders persist even while empty, can be renamed
   (rewriting the Folder value of every connection below them) and deleted with
   confirmation (their connections and tabs go too).
+- The sidebar header includes quick actions to create a folder and open Quick
+  connect.
 - Rows carry a circular SSH/RDP badge and report the full name and endpoint in
   the status bar on hover; the footer counts `connections / folders`.
 - Right-click a row for its context menu. A connection's menu offers Rename,
-  Open, **Move to** (root and every folder), Move up/down and Delete; a folder's
-  menu adds *Folder defaults* and *New folder inside*. Connections can also be
-  dragged onto a folder row, and dropped elsewhere to return to the root.
+  Open, **Edit**, **Duplicate**, **Move to** (root and every folder), Move
+  up/down and Delete; a folder's menu adds *Folder defaults*, *New folder
+  inside* and *New connection inside*. Connections can also be dragged onto a
+  folder row, and dropped elsewhere to return to the root.
 - **Folder defaults**: a folder can share a username and port; connections opt
   in with the *From folder* toggles in the Config panel, and sessions use the
   resolved values.
@@ -84,21 +88,29 @@ status bar has already replaced is still there.
   external client.
 - The panel is hidden until you create or select a connection and can be toggled
   at any time with the settings icon in the status bar or View > Toggle Config
-  panel. It hides while a session is active so the session gets the full height.
+  panel. It also has a hide icon in its header. It hides while a session is
+  active so the session gets the full height.
 - Unsaved edits are protected when you switch connections, start a new one or
   close the window.
+- **Edit from context menu**: right-click a connection and choose *Edit* to load
+  it in the Config panel without opening a session tab.
 
 ### Sessions
 
 - One tab per opened connection, each with a connection bar (name, endpoint,
   password field, Connect/Disconnect, SFTP, special keys, Ctrl-C/Ctrl-D and
   close) above the session itself.
+- **Clear session feedback**: the session panel shows connection state and
+  errors (connecting, disconnected, failure/next step) instead of relying only on
+  the status bar.
 - **Split panes**: View > Split pane right/down and Close pane divide a tab into
   a group of sessions; the split shape is stored per tab and comes back on
   restart. The X in a pane's bar ends that pane's session and closes the pane; it
-  asks first only when it would close the last session of the tab.
+  asks first only when it would close the last session of the tab. A
+  disconnected split pane can also be closed from its X.
 - **Quick connect** (sidebar icon or File menu) opens an ad-hoc SSH, RDP or VNC
-  session that never writes a profile; the status bar says it is temporary.
+  session that never writes a profile; the status bar says it is temporary. The
+  dialog focuses the host field and Enter submits it.
 - **Terminal**: a VT100/xterm emulator with 256 colours, a 2000-line scrollback,
   mouse-wheel scrolling, drag-to-select, double-click for a line, right-click
   copy and per-tab zoom (8-28 pt) with Ctrl+=, Ctrl+- and Ctrl+0. The wheel is
@@ -112,7 +124,7 @@ status bar has already replaced is still there.
   delete and new folder.
 - **Credentials, typed or stored**: a session uses the password you type for that
   attempt, or the secret in the vault when the field is empty. Nothing is written
-  to the profile.
+  to the profile. Pressing Enter in the password field starts the connection.
 - **Restored tabs**: the tabs of the last session come back (when the preference
   is on) unconnected, with their split layout, so each pane waits for its own
   Connect.
@@ -129,10 +141,14 @@ status bar has already replaced is still there.
   Replace. The source file is only read; export writes XML (optionally
   password-protected) or CSV.
 - **Activity log**: every status and error message is timestamped and kept in a
-  collapsible console (bounded to 200 entries) with its own status-bar icon and a
-  Clear action.
+  collapsible console (bounded to 200 entries) with its own status-bar icon, a
+  Clear action and a hide icon in the panel header.
 - **Notifications**: problems the status bar has already replaced are collected
-  behind the warning icon, so a failed connection is not forgotten.
+  behind the warning icon, so a failed connection is not forgotten. Click a line
+  to copy it, or use **Copy all**; the panel also has Clear and a hide icon.
+- **Tool panels**: status-bar icons highlight the active panel. Config, Log and
+  Notifications are mutually exclusive (opening one closes the others); the
+  Connections sidebar is independent.
 - **Diagnostics** (Tools): version, commit, build time, store path, counts, vault
   state and open sessions, with a copy-to-clipboard action.
 - **Repair connection file** (Tools): recovers a store that no longer loads
@@ -146,7 +162,7 @@ status bar has already replaced is still there.
 | RDP | External FreeRDP 2 or 3 process | Embedded in the tab through `/parent-window` on X11/XWayland, `+smart-sizing`, certificate TOFU, opt-in legacy TLS, clipboard/printer/audio/drive redirection, special keys, auth-only credential test |
 | VNC | Native RFB client | None and VNC authentication, Raw encoding, framebuffer view, pointer and keyboard forwarding; clipboard transfer is not wired yet |
 | Telnet, RAW, rlogin | Native TCP client in the terminal view | No remote PTY, so full-screen programs may misrender |
-| HTTP, HTTPS | Embedded WebKit view (`mremoteng-webview` helper) | Runs in its own process, so its certificates and logins behave as in a browser; falls back to the system browser when the helper is missing |
+| HTTP, HTTPS | Embedded WebKit view (`mremoteng-webview` helper) | Runs in its own process, so its certificates and logins behave as in a browser; falls back to the system browser when the helper is missing. The host field can also contain a full `http://`/`https://` URL. |
 | Serial | Native termios client | Device path plus baud, data bits, parity, stop bits and flow control, rendered in the terminal view |
 
 RDP is **never linked**: FreeRDP stays an external process, which keeps the
@@ -279,6 +295,13 @@ exits.
 
 ## Keyboard and mouse
 
+- **Connections**: Ctrl+F focuses the filter, Ctrl+N starts a new connection,
+  Ctrl+S saves the Config panel, Delete deletes the selected tree row (when the
+  tree is focused), and Enter opens the selected tree row or connects a
+  disconnected session. Enter in the session password field starts the
+  connection.
+- **Dialogs**: Quick connect and text dialogs (new folder/rename) focus their
+  input and submit on Enter.
 - **Terminal**: Ctrl-C interrupts, Ctrl-V pastes, and the other Ctrl combinations
   (A, D, E, K, L, R, U, W, Z, X…) reach the shell as control bytes. Tab completes
   in the shell instead of moving focus, and Shift-Tab arrives as Tab.
@@ -298,7 +321,8 @@ exits.
   Alt+Shift+Tab) to the selected tab.
 - **Status bar icons**: connection tree, settings (Config panel), activity log and
   notifications. Resting the pointer on an icon shows a one-line hint in the
-  status bar, because Fyne has no tooltips.
+  status bar, because Fyne has no tooltips. The Help menu includes a Keyboard
+  shortcuts dialog.
 
 ## Security notes
 
@@ -401,7 +425,7 @@ make changelog        # regenerate CHANGELOG.md from changelog.d/
   not wired, and there is no framebuffer resize push.
 - **Telnet, RAW and rlogin** have no remote PTY, so full-screen programs may
   misrender; HTTP embeds only when the WebKit helper is available and otherwise
-  opens the system browser.
+  opens the system browser. The embedded web view has no navigation controls yet.
 - **Keyboard fidelity**: Fyne does not report every modifier combination, so the
   terminal has dedicated Ctrl-C and Ctrl-D buttons, Shift-Tab arrives as Tab and
   the desktop's own chords are sent from the *Send keys* menu.

@@ -144,6 +144,9 @@
 - Bump version to 0.6.13-linux-preview.
   - `VERSION`
   - _2026-12-04 13:00:00 UTC — opencode_
+- Update README with recent connection, panel, shortcut, and session UX features.
+  - `README.md`
+  - _2026-12-04 13:10:00 UTC — opencode_
 
 ## 2026-12-01
 
