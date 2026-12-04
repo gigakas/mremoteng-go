@@ -361,7 +361,7 @@ func TestBranchChanged_TracksCollapseAndPersistsOnClose(t *testing.T) {
 
 func TestAboutText_ShowsFeatureStatus(t *testing.T) {
 	text := aboutText()
-	for _, want := range []string{"Available:", "SSH", "RDP", "VNC", "Pending:", "Serial ports", "Windows"} {
+	for _, want := range []string{"Available:", "SSH", "RDP", "VNC", "SERIAL", "Pending:", "Terminal modifier-key input", "Windows"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("about text missing %q: %q", want, text)
 		}
