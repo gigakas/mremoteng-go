@@ -101,6 +101,10 @@
   - `internal/protocol/webview/webview.go`
   - `internal/protocol/webview/webview_test.go`
   - _2026-12-04 12:20:00 UTC — opencode_
+- Sanitize snap/VS Code GTK module environment variables when launching the webview helper.
+  - `internal/protocol/webview/webview.go`
+  - `internal/protocol/webview/webview_test.go`
+  - _2026-12-04 12:30:00 UTC — opencode_
 
 ## 2026-12-01
 
