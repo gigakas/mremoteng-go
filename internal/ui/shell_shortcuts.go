@@ -149,23 +149,27 @@ func (s *screen) deleteTreeSelection() {
 }
 
 // handleEnter activates the selected tree row when the tree has focus, or connects
-// the selected session when no text input owns the keyboard.
+// the selected session when no text input owns the keyboard. The session password
+// field is the one text input where Enter means "connect".
 func (s *screen) handleEnter() {
 	canvas := s.win.Canvas()
 	if canvas == nil {
 		return
 	}
-	if canvas.Focused() == s.tree {
+	focused := canvas.Focused()
+	if focused == s.tree {
 		s.activateTreeSelection()
 		return
 	}
 	if s.terminalFocused() {
 		return
 	}
-	if _, ok := canvas.Focused().(*widget.Entry); ok {
-		return
-	}
 	panel := s.selectedPanel()
+	if entry, ok := focused.(*widget.Entry); ok {
+		if panel == nil || entry != panel.password {
+			return
+		}
+	}
 	if panel == nil || panel.connect == nil || panel.connect.Disabled() {
 		return
 	}

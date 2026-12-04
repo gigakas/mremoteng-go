@@ -320,3 +320,20 @@ func TestHandleEnter_DisconnectedSession_Connects(t *testing.T) {
 		t.Fatalf("status = %q, want a connect attempt (missing username)", s.status.Text)
 	}
 }
+
+func TestHandleEnter_PasswordFieldFocused_Connects(t *testing.T) {
+	connection := sampleProfile(t, "Web", "", "SSH", "web.example.com", 22)
+	s := newTestScreen(t, &fakeStore{profiles: []profiles.Profile{connection}})
+	s.openConnection(connection)
+	panel := s.selectedPanel()
+	if panel == nil {
+		t.Fatal("no selected session panel")
+	}
+	s.win.Canvas().Focus(panel.password)
+
+	s.handleEnter()
+
+	if !strings.Contains(s.status.Text, "username") {
+		t.Fatalf("status = %q, want a connect attempt from password field", s.status.Text)
+	}
+}

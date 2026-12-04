@@ -479,7 +479,7 @@ func (s *screen) showAbout() {
 		container.NewHBox(widget.NewLabel("Contact:"), contact),
 		container.NewHBox(widget.NewButton("Close", func() { popup.Hide() })),
 	)
-	popup = s.showModal(content, fyne.NewSize(620, 420))
+	popup = s.showModal(content, fyne.NewSize(620, 360))
 }
 
 // aboutHyperlink is the mailto URL used by the contact link.
