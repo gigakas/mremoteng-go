@@ -127,6 +127,20 @@
 - Allow only one active tool panel at a time, keeping the sidebar independent.
   - `internal/ui/shell.go`
   - _2026-12-04 12:47:00 UTC — opencode_
+- Make Quick connect submit on Enter and focus the host field when opened.
+  - `internal/ui/quickconnect.go`
+  - `internal/ui/quickconnect_test.go`
+  - _2026-12-04 12:50:00 UTC — opencode_
+- Show clearer connection state and error feedback inside the session panel.
+  - `internal/ui/session.go`
+  - `internal/ui/sessionstate.go`
+  - _2026-12-04 12:52:00 UTC — opencode_
+- Focus and submit text dialogs with Enter for folder and rename prompts.
+  - `internal/ui/folders.go`
+  - _2026-12-04 12:53:00 UTC — opencode_
+- Make notifications panel actionable per line by copying the selected notification.
+  - `internal/ui/notifications.go`
+  - _2026-12-04 12:54:00 UTC — opencode_
 
 ## 2026-12-01
 
