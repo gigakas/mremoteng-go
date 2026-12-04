@@ -76,6 +76,12 @@
 - Reduce keyboard shortcuts and About dialog height to avoid extra bottom space.
   - `internal/ui/shell.go`
   - _2026-12-04 12:14:00 UTC — opencode_
+- Allow closing a disconnected split session pane from the session bar.
+  - `internal/ui/sessionstate.go`
+  - `internal/ui/session.go`
+  - `internal/ui/panes.go`
+  - `internal/ui/panes_test.go`
+  - _2026-12-04 12:15:00 UTC — opencode_
 
 ## 2026-12-01
 
