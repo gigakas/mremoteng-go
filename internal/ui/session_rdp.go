@@ -9,6 +9,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	rdpclient "github.com/mRemoteNG/mremoteng-go/internal/protocol/rdp"
@@ -211,8 +212,8 @@ func (p *sessionPanel) requestRDPOptions() {
 		widget.NewLabelWithStyle("RDP options", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		clipboard, printers, audio, dynamic, multimon, drives,
 		widget.NewSeparator(), gatewayBox, problem,
-		container.NewHBox(
-			widget.NewButton("Apply", func() {
+		func() *fyne.Container {
+			apply := widget.NewButton("Apply", func() {
 				gateway, err := gatewayForm.gateway()
 				if err != nil {
 					// Keep the dialog open: a rejected gateway must not look saved.
@@ -237,9 +238,10 @@ func (p *sessionPanel) requestRDPOptions() {
 				}
 				popup.Hide()
 				p.setStatus("RDP options saved for " + p.profile.Name + gatewaySummary(gateway) + ".")
-			}),
-			widget.NewButton("Cancel", func() { popup.Hide() }),
-		),
+			})
+			apply.Importance = widget.HighImportance
+			return container.NewHBox(layout.NewSpacer(), widget.NewButton("Cancel", func() { popup.Hide() }), apply)
+		}(),
 	)
 	popup = p.screen.showModal(content, fyne.NewSize(480, 440))
 }

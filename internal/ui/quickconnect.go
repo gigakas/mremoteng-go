@@ -6,6 +6,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/mRemoteNG/mremoteng-go/internal/profiles"
@@ -26,16 +27,15 @@ func (s *screen) requestQuickConnect() {
 	port.SetPlaceHolder(strconv.Itoa(profiles.DefaultPort(profiles.SSH)))
 
 	var popup *modal
+	connect := widget.NewButton("Connect", func() {
+		popup.Hide()
+		s.quickConnect(host.Text, protocol.Selected, port.Text, user.Text)
+	})
+	connect.Importance = widget.HighImportance
 	content := container.NewVBox(
 		widget.NewLabelWithStyle("Quick connect", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		host, protocol, port, user,
-		container.NewHBox(
-			widget.NewButton("Connect", func() {
-				popup.Hide()
-				s.quickConnect(host.Text, protocol.Selected, port.Text, user.Text)
-			}),
-			widget.NewButton("Cancel", func() { popup.Hide() }),
-		),
+		container.NewHBox(layout.NewSpacer(), widget.NewButton("Cancel", func() { popup.Hide() }), connect),
 	)
 	popup = s.showModal(content, fyne.NewSize(textDialogWidth, 320))
 }

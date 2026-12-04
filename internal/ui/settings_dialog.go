@@ -7,6 +7,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/mRemoteNG/mremoteng-go/internal/profiles"
@@ -122,8 +123,8 @@ func (s *screen) requestSettings() {
 		widget.NewLabel("Empty port: the protocol's own default."),
 		widget.NewSeparator(),
 		reopen, problem,
-		container.NewHBox(
-			widget.NewButton("Apply", func() {
+		func() *fyne.Container {
+			apply := widget.NewButton("Apply", func() {
 				chosenPort, err := parseSettingsPort(port.Text)
 				if err != nil {
 					problem.SetText(err.Error())
@@ -143,9 +144,10 @@ func (s *screen) requestSettings() {
 				popup.Hide()
 				s.setStatus("Settings saved: " + values.Theme + " colours, new connections start with " +
 					values.Protocol + ".")
-			}),
-			widget.NewButton("Cancel", func() { popup.Hide() }),
-		),
+			})
+			apply.Importance = widget.HighImportance
+			return container.NewHBox(layout.NewSpacer(), widget.NewButton("Cancel", func() { popup.Hide() }), apply)
+		}(),
 	)
 	popup = s.showModal(content, fyne.NewSize(480, 460))
 }

@@ -7,6 +7,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/mRemoteNG/mremoteng-go/internal/profiles"
@@ -65,16 +66,16 @@ const (
 // showTextDialog asks for a single line of text in a fixed-size popup.
 func (s *screen) showTextDialog(title, confirm string, entry *widget.Entry, onConfirm func()) {
 	var popup *modal
+	confirmBtn := widget.NewButton(confirm, func() {
+		popup.Hide()
+		onConfirm()
+	})
+	confirmBtn.Importance = widget.HighImportance
+	cancelBtn := widget.NewButton("Cancel", func() { popup.Hide() })
 	content := container.NewVBox(
 		widget.NewLabel(title),
 		entry,
-		container.NewHBox(
-			widget.NewButton(confirm, func() {
-				popup.Hide()
-				onConfirm()
-			}),
-			widget.NewButton("Cancel", func() { popup.Hide() }),
-		),
+		container.NewHBox(layout.NewSpacer(), cancelBtn, confirmBtn),
 	)
 	popup = s.showModal(content, fyne.NewSize(textDialogWidth, textDialogHeight))
 }
@@ -94,17 +95,16 @@ func (s *screen) requestFolderDefaults(path string) {
 	username.SetPlaceHolder("Shared username")
 	port.SetPlaceHolder("Shared port")
 	var popup *modal
+	saveBtn := widget.NewButton("Save", func() {
+		popup.Hide()
+		s.saveFolderDefaults(path, username.Text, port.Text)
+	})
+	saveBtn.Importance = widget.HighImportance
 	content := container.NewVBox(
 		widget.NewLabelWithStyle("Folder defaults: "+path, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		username,
 		port,
-		container.NewHBox(
-			widget.NewButton("Save", func() {
-				popup.Hide()
-				s.saveFolderDefaults(path, username.Text, port.Text)
-			}),
-			widget.NewButton("Cancel", func() { popup.Hide() }),
-		),
+		container.NewHBox(layout.NewSpacer(), widget.NewButton("Cancel", func() { popup.Hide() }), saveBtn),
 	)
 	popup = s.showModal(content, fyne.NewSize(textDialogWidth, 190))
 }

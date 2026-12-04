@@ -3,6 +3,7 @@ package ui
 import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -30,25 +31,24 @@ func (s *screen) requestVault() {
 	notice := widget.NewLabel("Credential vault: " + state)
 	notice.Importance = widget.LowImportance
 	var popup *modal
+	unlock := widget.NewButton("Unlock", func() {
+		popup.Hide()
+		s.unlockVault(password.Text)
+	})
+	unlock.Importance = widget.HighImportance
+	create := widget.NewButton("Create", func() {
+		popup.Hide()
+		s.createVault(password.Text)
+	})
+	lock := widget.NewButton("Lock", func() {
+		popup.Hide()
+		s.lockVault()
+	})
 	content := container.NewVBox(
 		widget.NewLabelWithStyle("Credentials", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		notice,
 		password,
-		container.NewHBox(
-			widget.NewButton("Unlock", func() {
-				popup.Hide()
-				s.unlockVault(password.Text)
-			}),
-			widget.NewButton("Create", func() {
-				popup.Hide()
-				s.createVault(password.Text)
-			}),
-			widget.NewButton("Lock", func() {
-				popup.Hide()
-				s.lockVault()
-			}),
-			widget.NewButton("Cancel", func() { popup.Hide() }),
-		),
+		container.NewHBox(layout.NewSpacer(), create, lock, widget.NewButton("Cancel", func() { popup.Hide() }), unlock),
 	)
 	popup = s.showModal(content, fyne.NewSize(560, 220))
 }

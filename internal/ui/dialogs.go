@@ -5,6 +5,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -20,16 +21,23 @@ type modal struct {
 	closed   bool
 }
 
-// showModal wraps content in a fixed-size modal popup centred on the window
-// canvas and shows it. Callers keep the returned modal so the buttons inside the
-// content can hide it, and hiding restores the previous focus.
+// showModal wraps content in a modal popup centred on the window canvas and
+// shows it. The requested size is the maximum; short content shrinks to its
+// minimum height so dialogs do not leave a large empty area below the buttons.
 func (s *screen) showModal(content fyne.CanvasObject, size fyne.Size) *modal {
 	var previous fyne.Focusable
 	if canvas := s.win.Canvas(); canvas != nil {
 		previous = canvas.Focused()
 	}
 	s.beginModal()
-	popup := widget.NewModalPopUp(container.NewGridWrap(size, container.NewPadded(content)), s.win.Canvas())
+	padded := container.NewPadded(content)
+	popup := widget.NewModalPopUp(padded, s.win.Canvas())
+	width := size.Width
+	height := size.Height
+	if minH := padded.MinSize().Height; minH > 0 && minH < height {
+		height = minH
+	}
+	popup.Resize(fyne.NewSize(width, height))
 	popup.Show()
 	return &modal{PopUp: popup, screen: s, previous: previous}
 }
@@ -61,10 +69,12 @@ func (s *screen) showMessage(title, message string) {
 	body := widget.NewLabel(message)
 	body.Wrapping = fyne.TextWrapWord
 	var popup *modal
+	close := widget.NewButton("Close", func() { popup.Hide() })
+	close.Importance = widget.HighImportance
 	content := container.NewVBox(
 		widget.NewLabelWithStyle(title, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		body,
-		container.NewHBox(widget.NewButton("Close", func() { popup.Hide() })),
+		container.NewHBox(layout.NewSpacer(), close),
 	)
 	popup = s.showModal(content, fyne.NewSize(500, 220))
 }
@@ -119,13 +129,13 @@ func (s *screen) showConfirm(title, message string, onConfirm, onDecline func())
 			onDecline()
 		}
 	}
+	confirm := widget.NewButton("Confirm", func() { answer(true) })
+	confirm.Importance = widget.HighImportance
+	cancel := widget.NewButton("Cancel", func() { answer(false) })
 	content := container.NewVBox(
 		widget.NewLabelWithStyle(title, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		body,
-		container.NewHBox(
-			widget.NewButton("Confirm", func() { answer(true) }),
-			widget.NewButton("Cancel", func() { answer(false) }),
-		),
+		container.NewHBox(layout.NewSpacer(), cancel, confirm),
 	)
 	popup = s.showModal(content, fyne.NewSize(460, 200))
 }

@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/widget"
 
@@ -75,17 +76,17 @@ func (s *screen) showImportPreview(path string, preview transfer.Preview) {
 		widget.NewLabel(summary),
 	)
 	var popup *modal
-	buttons := container.NewHBox(
-		widget.NewButton("Merge", func() {
-			popup.Hide()
-			s.applyImport(preview, false)
-		}),
-		widget.NewButton("Replace", func() {
-			popup.Hide()
-			s.applyImport(preview, true)
-		}),
-		widget.NewButton("Cancel", func() { popup.Hide() }),
-	)
+	merge := widget.NewButton("Merge", func() {
+		popup.Hide()
+		s.applyImport(preview, false)
+	})
+	merge.Importance = widget.HighImportance
+	replace := widget.NewButton("Replace", func() {
+		popup.Hide()
+		s.applyImport(preview, true)
+	})
+	replace.Importance = widget.DangerImportance
+	buttons := container.NewHBox(layout.NewSpacer(), widget.NewButton("Cancel", func() { popup.Hide() }), replace, merge)
 	content.Add(buttons)
 	popup = s.showModal(content, fyne.NewSize(520, 190))
 }
@@ -217,16 +218,15 @@ func (s *screen) showSecretDialog(title, confirm string, onConfirm func(string))
 	entry.Password = true
 	entry.SetPlaceHolder("Password")
 	var popup *modal
+	confirmBtn := widget.NewButton(confirm, func() {
+		popup.Hide()
+		onConfirm(entry.Text)
+	})
+	confirmBtn.Importance = widget.HighImportance
 	content := container.NewVBox(
 		widget.NewLabel(title),
 		entry,
-		container.NewHBox(
-			widget.NewButton(confirm, func() {
-				popup.Hide()
-				onConfirm(entry.Text)
-			}),
-			widget.NewButton("Cancel", func() { popup.Hide() }),
-		),
+		container.NewHBox(layout.NewSpacer(), widget.NewButton("Cancel", func() { popup.Hide() }), confirmBtn),
 	)
 	popup = s.showModal(content, fyne.NewSize(textDialogWidth, textDialogHeight))
 }

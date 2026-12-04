@@ -6,6 +6,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/mRemoteNG/mremoteng-go/internal/vault"
@@ -57,16 +58,17 @@ func (s *screen) requestDiagnostics() {
 	content := container.NewVBox(
 		widget.NewLabelWithStyle("Diagnostics", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		label,
-		container.NewHBox(
-			widget.NewButton("Copy", func() {
+		func() *fyne.Container {
+			copyBtn := widget.NewButton("Copy", func() {
 				clipboard := s.win.Clipboard()
 				if clipboard != nil {
 					clipboard.SetContent(text)
 				}
 				s.setStatus("Diagnostics copied to the clipboard.")
-			}),
-			widget.NewButton("Close", func() { popup.Hide() }),
-		),
+			})
+			copyBtn.Importance = widget.HighImportance
+			return container.NewHBox(layout.NewSpacer(), widget.NewButton("Close", func() { popup.Hide() }), copyBtn)
+		}(),
 	)
 	popup = s.showModal(content, fyne.NewSize(560, 260))
 }

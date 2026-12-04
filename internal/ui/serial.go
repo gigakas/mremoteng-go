@@ -7,6 +7,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/mRemoteNG/mremoteng-go/internal/profiles"
@@ -94,8 +95,8 @@ func (p *sessionPanel) requestSerialOptions() {
 		widget.NewLabel("Stop bits"), stop,
 		widget.NewLabel("Flow control"), flow,
 		problem,
-		container.NewHBox(
-			widget.NewButton("Apply", func() {
+		func() *fyne.Container {
+			apply := widget.NewButton("Apply", func() {
 				options, err := serialOptionsFromFields(baud.Selected, bits.Selected, parity.Selected, stop.Selected, flow.Selected)
 				if err != nil {
 					problem.SetText(err.Error())
@@ -107,9 +108,10 @@ func (p *sessionPanel) requestSerialOptions() {
 				}
 				popup.Hide()
 				p.setStatus("Serial settings saved: " + p.serialConfig().Description() + ".")
-			}),
-			widget.NewButton("Cancel", func() { popup.Hide() }),
-		),
+			})
+			apply.Importance = widget.HighImportance
+			return container.NewHBox(layout.NewSpacer(), widget.NewButton("Cancel", func() { popup.Hide() }), apply)
+		}(),
 	)
 	popup = p.screen.showModal(content, fyne.NewSize(420, 480))
 }
