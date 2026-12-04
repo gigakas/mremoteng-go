@@ -337,3 +337,22 @@ func TestHandleEnter_PasswordFieldFocused_Connects(t *testing.T) {
 		t.Fatalf("status = %q, want a connect attempt from password field", s.status.Text)
 	}
 }
+
+func TestPasswordEntry_Submit_Connects(t *testing.T) {
+	connection := sampleProfile(t, "Web", "", "SSH", "web.example.com", 22)
+	s := newTestScreen(t, &fakeStore{profiles: []profiles.Profile{connection}})
+	s.openConnection(connection)
+	panel := s.selectedPanel()
+	if panel == nil {
+		t.Fatal("no selected session panel")
+	}
+	if panel.password.OnSubmitted == nil {
+		t.Fatal("password entry has no submit handler")
+	}
+
+	panel.password.OnSubmitted(panel.password.Text)
+
+	if !strings.Contains(s.status.Text, "username") {
+		t.Fatalf("status = %q, want a connect attempt from password submit", s.status.Text)
+	}
+}

@@ -83,6 +83,7 @@ func (s *screen) newSessionPanel(profile profiles.Profile) *sessionPanel {
 	panel.password = widget.NewEntry()
 	panel.password.Password = true
 	panel.password.SetPlaceHolder("Password")
+	panel.password.OnSubmitted = func(string) { panel.connectShell() }
 
 	panel.connect = widget.NewButtonWithIcon("Connect", theme.MediaPlayIcon(), panel.connectShell)
 	panel.connect.Importance = widget.HighImportance
