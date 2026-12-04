@@ -48,6 +48,14 @@
 - Fix About text test to match updated protocol status.
   - `internal/ui/screen_test.go`
   - _2026-12-04 12:07:00 UTC — opencode_
+- Improve SFTP browser folder visibility and prevent large modal dialogs from shrinking to content height.
+  - `internal/ui/dialogs.go`
+  - `internal/ui/filepane.go`
+  - _2026-12-04 12:08:00 UTC — opencode_
+- Add keyboard shortcuts for tree activation, new connection, save, and delete.
+  - `internal/ui/shell_shortcuts.go`
+  - `internal/ui/actions_test.go`
+  - _2026-12-04 12:09:00 UTC — opencode_
 
 ## 2026-12-01
 
