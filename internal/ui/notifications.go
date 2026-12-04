@@ -62,14 +62,23 @@ func (n *notifications) clear() { n.entries = nil }
 // count is how many messages are waiting to be read.
 func (n *notifications) count() int { return len(n.entries) }
 
+// line formats one notification for display.
+func (n *notifications) line(id int) string {
+	if id < 0 || id >= len(n.entries) {
+		return ""
+	}
+	entry := n.entries[id]
+	return fmt.Sprintf("%s  %-7s %s", entry.At.Format("15:04:05"), entry.Level, entry.Text)
+}
+
 // render lists the history one line per message, oldest first.
 func (n *notifications) render() string {
 	if len(n.entries) == 0 {
 		return "No problems reported."
 	}
 	lines := make([]string, 0, len(n.entries))
-	for _, entry := range n.entries {
-		lines = append(lines, fmt.Sprintf("%s  %-7s %s", entry.At.Format("15:04:05"), entry.Level, entry.Text))
+	for i := range n.entries {
+		lines = append(lines, n.line(i))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -79,6 +88,8 @@ func (n *notifications) render() string {
 type notificationPanel struct {
 	box   *fyne.Container
 	title *widget.Label
+	list  *widget.List
+	empty *widget.Label
 	text  *widget.Label
 	copy  *widget.Button
 	clear *widget.Button
@@ -89,11 +100,34 @@ func newNotificationPanel(s *screen) *notificationPanel {
 	panel.title = widget.NewLabelWithStyle("Notifications", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	panel.text = widget.NewLabel("")
 	panel.text.TextStyle = fyne.TextStyle{Monospace: true}
-	// One message per line keeps the panel height fixed as entries arrive.
 	panel.text.Wrapping = fyne.TextWrapOff
-	scroll := container.NewVScroll(panel.text)
-	scroll.SetMinSize(fyne.NewSize(200, 120))
-	panel.copy = widget.NewButton("Copy", func() {
+	panel.empty = widget.NewLabel("No problems reported.")
+	panel.empty.Importance = widget.LowImportance
+
+	panel.list = widget.NewList(
+		func() int { return s.notifications.count() },
+		func() fyne.CanvasObject {
+			l := widget.NewLabel("template")
+			l.TextStyle = fyne.TextStyle{Monospace: true}
+			l.Wrapping = fyne.TextWrapOff
+			return l
+		},
+		func(id widget.ListItemID, o fyne.CanvasObject) {
+			o.(*widget.Label).SetText(s.notifications.line(id))
+		},
+	)
+	panel.list.OnSelected = func(id widget.ListItemID) {
+		line := s.notifications.line(id)
+		if clipboard := s.clipboard(); clipboard != nil {
+			clipboard.SetContent(line)
+		}
+		s.setStatus("Notification copied to the clipboard.")
+		panel.list.UnselectAll()
+	}
+	scroll := container.NewStack(panel.empty, panel.list)
+	scroll.Resize(fyne.NewSize(200, 120))
+
+	panel.copy = widget.NewButton("Copy all", func() {
 		text := s.notifications.render()
 		if clipboard := s.clipboard(); clipboard != nil {
 			clipboard.SetContent(text)
@@ -127,10 +161,15 @@ func (p *notificationPanel) refresh(s *screen) {
 	}
 	if count := s.notifications.count(); count > 0 {
 		p.title.SetText(fmt.Sprintf("Notifications (%d)", count))
+		p.empty.Hide()
+		p.list.Show()
 	} else {
 		p.title.SetText("Notifications")
+		p.empty.Show()
+		p.list.Hide()
 	}
 	p.text.SetText(s.notifications.render())
+	p.list.Refresh()
 }
 
 // notify records a problem and updates the panel and its badge. Every failure the
