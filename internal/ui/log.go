@@ -7,6 +7,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -83,9 +84,11 @@ func newLogConsole(s *screen) *logConsole {
 		s.setStatus("Activity log cleared.")
 	})
 	console.clear.Importance = widget.LowImportance
+	hide := newHintButton(theme.CancelIcon(), "Hide activity log", s.toggleLog, s.hint)
+	hide.Importance = widget.LowImportance
 	header := container.NewBorder(nil, nil,
 		widget.NewLabelWithStyle("Activity log", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		console.clear)
+		container.NewHBox(console.clear, hide))
 	console.box = container.NewBorder(container.NewVBox(header, widget.NewSeparator()), nil, nil, nil,
 		container.NewPadded(scroll))
 	return console

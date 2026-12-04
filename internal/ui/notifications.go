@@ -7,6 +7,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -111,7 +112,9 @@ func newNotificationPanel(s *screen) *notificationPanel {
 		s.setStatus("Notifications cleared.")
 	})
 	panel.clear.Importance = widget.LowImportance
-	header := container.NewBorder(nil, nil, panel.title, container.NewHBox(panel.copy, panel.clear))
+	hide := newHintButton(theme.CancelIcon(), "Hide notifications", s.toggleNotifications, s.hint)
+	hide.Importance = widget.LowImportance
+	header := container.NewBorder(nil, nil, panel.title, container.NewHBox(panel.copy, panel.clear, hide))
 	panel.box = container.NewBorder(container.NewVBox(header, widget.NewSeparator()), nil, nil, nil,
 		container.NewPadded(scroll))
 	return panel

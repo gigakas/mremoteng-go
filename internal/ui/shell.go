@@ -224,6 +224,7 @@ func (s *screen) build() fyne.CanvasObject {
 	s.logConsole.box.Hide()
 	s.notificationPanel.box.Hide()
 	s.bottom = container.NewVBox(s.logConsole.box, s.notificationPanel.box, widget.NewSeparator(), statusBar)
+	s.refreshPanelButtons()
 	return container.NewBorder(nil, s.bottom, nil, nil, s.body)
 }
 
@@ -329,6 +330,7 @@ func (s *screen) toggleSidebar() {
 		s.body.Objects = []fyne.CanvasObject{s.split}
 		s.setStatus("Connections panel shown.")
 	}
+	s.refreshPanelButtons()
 	s.body.Refresh()
 }
 
@@ -370,9 +372,29 @@ func (s *screen) toggleNotifications() {
 
 // bottomRefresh repaints the area that hosts the console and the status line.
 func (s *screen) bottomRefresh() {
+	s.refreshPanelButtons()
 	if s.bottom != nil {
 		s.bottom.Refresh()
 	}
+}
+
+// refreshPanelButtons highlights the status-bar icons for panels that are active.
+func (s *screen) refreshPanelButtons() {
+	setActive := func(button *hintButton, active bool) {
+		if button == nil {
+			return
+		}
+		if active {
+			button.Importance = widget.HighImportance
+		} else {
+			button.Importance = widget.LowImportance
+		}
+		button.Refresh()
+	}
+	setActive(s.sidebarButton, !s.sidebarCollapsed)
+	setActive(s.configButton, s.propertiesVisible)
+	setActive(s.logButton, s.logVisible)
+	setActive(s.notificationsButton, s.notificationsVisible)
 }
 
 func (s *screen) toggleProperties() {
@@ -391,6 +413,7 @@ func (s *screen) showProperties() {
 	}
 	s.propertiesVisible = true
 	s.props.box.Show()
+	s.refreshPanelButtons()
 	s.right.Refresh()
 }
 
@@ -400,6 +423,7 @@ func (s *screen) hideProperties() {
 	}
 	s.propertiesVisible = false
 	s.props.box.Hide()
+	s.refreshPanelButtons()
 	s.setStatus("Config panel hidden. Use the settings icon in the status bar to restore it.")
 	s.right.Refresh()
 }
