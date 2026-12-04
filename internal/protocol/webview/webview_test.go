@@ -126,16 +126,30 @@ func TestSummarize_PicksTheLastLineAndTrimsTheGtkPrefix(t *testing.T) {
 }
 
 func TestSanitizedEnv_DropsSnapLoaderVarsAndAppendsExtra(t *testing.T) {
-	env := []string{"PATH=/usr/bin", "LD_LIBRARY_PATH=/snap/core20/current/lib", "HOME=/home/u", "LD_PRELOAD=/snap/something", "LD_DEBUG=libs"}
+	env := []string{
+		"PATH=/usr/bin",
+		"LD_LIBRARY_PATH=/snap/core20/current/lib",
+		"HOME=/home/u",
+		"LD_PRELOAD=/snap/something",
+		"LD_DEBUG=libs",
+		"GTK_PATH=/snap/code/281/usr/lib/x86_64-linux-gnu/gtk-3.0",
+		"GTK_MODULES=gail:atk-bridge",
+		"GIO_MODULE_DIR=/home/gnino/snap/code/common/.cache/gio-modules",
+		"GTK_EXE_PREFIX=/snap/code/281/usr",
+		"GTK_PATH_VSCODE_SNAP_ORIG=/snap/orig",
+		"XDG_DATA_DIRS=/usr/share:/snap/code/281/usr/share",
+	}
 	got := sanitizedEnv(env, "GDK_BACKEND=x11")
 	joined := strings.Join(got, "\n")
-	for _, blocked := range []string{"LD_LIBRARY_PATH", "LD_PRELOAD", "LD_DEBUG"} {
+	for _, blocked := range []string{"LD_LIBRARY_PATH", "LD_PRELOAD", "LD_DEBUG", "GTK_PATH=", "GTK_MODULES=", "GIO_MODULE_DIR=", "GTK_EXE_PREFIX=", "VSCODE_SNAP_ORIG"} {
 		if strings.Contains(joined, blocked) {
 			t.Fatalf("%s not removed: %v", blocked, got)
 		}
 	}
-	if !strings.Contains(joined, "PATH=/usr/bin") || !strings.Contains(joined, "HOME=/home/u") {
-		t.Fatalf("normal vars lost: %v", got)
+	for _, kept := range []string{"PATH=/usr/bin", "HOME=/home/u", "XDG_DATA_DIRS="} {
+		if !strings.Contains(joined, kept) {
+			t.Fatalf("%s lost: %v", kept, got)
+		}
 	}
 	if got[len(got)-1] != "GDK_BACKEND=x11" {
 		t.Fatalf("extra not appended: %v", got)

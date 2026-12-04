@@ -103,14 +103,24 @@ func (s *Session) collect(reader interface{ Read([]byte) (int, error) }) {
 	}
 }
 
-// sanitizedEnv copies env, drops loader variables that a snap context injects
-// (they make system binaries pick up incompatible snap libraries) and appends
-// extra entries.
+// sanitizedEnv copies env, drops variables that a snap/VS Code context injects
+// (they make system binaries pick up incompatible snap libraries or GTK modules)
+// and appends extra entries.
 func sanitizedEnv(env []string, extra ...string) []string {
+	drop := map[string]bool{
+		"GTK_PATH":             true,
+		"GTK_EXE_PREFIX":       true,
+		"GTK_IM_MODULE_FILE":   true,
+		"GTK_MODULES":          true,
+		"GIO_MODULE_DIR":       true,
+		"GIO_EXTRA_MODULES":    true,
+		"GSETTINGS_SCHEMA_DIR": true,
+		"LOCPATH":              true,
+	}
 	out := make([]string, 0, len(env)+len(extra))
 	for _, entry := range env {
 		key, _, _ := strings.Cut(entry, "=")
-		if key == "LD_LIBRARY_PATH" || key == "LD_PRELOAD" || strings.HasPrefix(key, "LD_") {
+		if strings.HasPrefix(key, "LD_") || drop[key] || strings.HasSuffix(key, "_VSCODE_SNAP_ORIG") {
 			continue
 		}
 		out = append(out, entry)
