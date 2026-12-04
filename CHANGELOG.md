@@ -4,6 +4,26 @@
 <!-- Source: fragments in changelog.d/*.md -->
 <!-- Regenerate: make changelog  (or: go run ./cmd/changelog compile) -->
 
+## 2026-12-04
+
+- Add "New connection inside" to folder context menu so a connection can be created with its folder prefilled.
+  - `internal/ui/actions.go`
+  - `internal/ui/menu.go`
+  - `internal/ui/folders_test.go`
+  - `internal/ui/tree_test.go`
+  - _2026-12-04 12:00:00 UTC — opencode_
+- Make modal dialogs fit content and clarify primary actions to reduce empty space and improve option visibility.
+  - `internal/ui/dialogs.go`
+  - `internal/ui/folders.go`
+  - `internal/ui/quickconnect.go`
+  - `internal/ui/vault.go`
+  - `internal/ui/transfer.go`
+  - `internal/ui/settings_dialog.go`
+  - `internal/ui/diagnostics.go`
+  - `internal/ui/serial.go`
+  - `internal/ui/session_rdp.go`
+  - _2026-12-04 12:01:00 UTC — opencode_
+
 ## 2026-12-01
 
 - Speed up SFTP transfers with concurrent requests and throttled progress
