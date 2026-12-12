@@ -174,6 +174,9 @@
   - `internal/ui/sessionstate.go`
   - `internal/ui/password_mask_test.go`
   - _2026-12-12 19:14:56 UTC — claude-code_
+- Bump version to 0.6.14-linux-preview
+  - `VERSION`
+  - _2026-12-12 19:20:50 UTC — claude-code_
 
 ## 2026-12-04
 
