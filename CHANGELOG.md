@@ -177,6 +177,22 @@
 - Bump version to 0.6.14-linux-preview
   - `VERSION`
   - _2026-12-12 19:20:50 UTC — claude-code_
+- Refuse a second instance on the same connection store
+
+  Every save rewrites the whole document, so two running copies discarded each other's changes. A flock beside the store lets only the first one open it; the second shows a notice.
+
+  - `internal/profiles/lock.go`
+  - `internal/profiles/lock_test.go`
+  - `internal/ui/inuse.go`
+  - `internal/ui/inuse_test.go`
+  - `cmd/mremoteng/main.go`
+  - _2026-12-12 19:29:48 UTC — claude-code_
+- Close the single-instance item in the remediation plan
+
+  The store lock resolves it.
+
+  - `blueprint/audit-remediation.md`
+  - _2026-12-12 19:30:34 UTC — claude-code_
 
 ## 2026-12-04
 

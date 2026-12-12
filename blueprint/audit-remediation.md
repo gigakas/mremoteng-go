@@ -18,6 +18,7 @@ parallel agents. Base: `8fa01ee` (findings 1-3 already fixed).
 | R8 Export, import, transfers, drag | opencode-5 | UI audit items | done |
 | R9 Terminal and serial | opencode-6 | rest-of-project audit items | done |
 | R10 Verification and packaging | opencode-7 | rest-of-project audit items | done |
+| R11 Single instance | claude-code | store lock | done |
 | A1-A3 Audits | claude-code subagents | UI, data core, the rest | done |
 
 ## Open
@@ -32,7 +33,6 @@ Needs a decision (parity with the C# application):
 
 Not assigned:
 
-- A second running instance can overwrite the store (no lock).
 - Terminal input is written on the UI thread.
 - Terminal output backlog is unbounded.
 - The Flatpak does not provide FreeRDP or the SSH agent socket.

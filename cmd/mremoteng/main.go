@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -39,11 +40,27 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Claimed before the window loads the store, and held until the process ends.
+	release, lockErr := profiles.Lock(path)
+	if lockErr != nil && !errors.Is(lockErr, profiles.ErrStoreInUse) {
+		fmt.Fprintln(os.Stderr, "mremoteng:", lockErr)
+		os.Exit(1)
+	}
+	if release != nil {
+		// Exiting drops the lock anyway, so a close error has no consequence.
+		defer func() { _ = release() }()
+	}
+
 	startProfiling()
 	ui.SetBuildLabel(fmt.Sprintf("%s (%s)", version, commit))
 	application := app.NewWithID("org.mremoteng.go")
 	application.Settings().SetTheme(ui.SoberThemeForPreferences(application.Preferences()))
 	application.SetIcon(ui.AppIcon())
+	if lockErr != nil {
+		fmt.Fprintln(os.Stderr, "mremoteng:", lockErr)
+		ui.NewInUseWindow(application, path).ShowAndRun()
+		return
+	}
 	window := ui.NewWindow(application, profiles.NewStore(path))
 	window.Show()
 	ui.SetWindowClass(window)
