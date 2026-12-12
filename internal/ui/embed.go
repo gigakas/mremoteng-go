@@ -136,11 +136,14 @@ func (a *x11Area) geometry() areaGeometry {
 		scale = a.canvas.Scale()
 	}
 	scaled := scaleRect(visible, scale)
-	fmt.Fprintf(os.Stderr, "embed: scale=%.2f area=(%.0f,%.0f %.0fx%.0f) bounds=(%.0f,%.0f %.0fx%.0f) visible=(%.0f,%.0f %.0fx%.0f)\n",
-		scale,
-		area.x, area.y, area.width, area.height,
-		bounds.x, bounds.y, bounds.width, bounds.height,
-		visible.x, visible.y, visible.width, visible.height)
+	// Every tick runs through here, so the trace is opt-in.
+	if os.Getenv("MRE_TRACE_EMBED") != "" {
+		fmt.Fprintf(os.Stderr, "embed: scale=%.2f area=(%.0f,%.0f %.0fx%.0f) bounds=(%.0f,%.0f %.0fx%.0f) visible=(%.0f,%.0f %.0fx%.0f)\n",
+			scale,
+			area.x, area.y, area.width, area.height,
+			bounds.x, bounds.y, bounds.width, bounds.height,
+			visible.x, visible.y, visible.width, visible.height)
+	}
 	return areaGeometry{
 		x:      int16(scaled.x),
 		y:      int16(scaled.y),
@@ -205,6 +208,11 @@ func (a *x11Area) track() {
 // fit applies the current geometry when it changed, and keeps the session
 // window matched to it even when the client recreated that window.
 func (a *x11Area) fit() {
+	// A tick queued before Destroy runs after it, on a closed X connection,
+	// and xgb panics when a request is sent there.
+	if a.destroyed() {
+		return
+	}
 	geometry := a.geometry()
 	if geometry.width < 1 || geometry.height < 1 {
 		return
@@ -251,6 +259,9 @@ func (a *x11Area) fitChildren(geometry areaGeometry) {
 }
 
 func (a *x11Area) SetVisible(visible bool) {
+	if a.destroyed() {
+		return
+	}
 	if visible {
 		_ = xproto.MapWindowChecked(a.conn, a.window).Check()
 	} else {
@@ -271,6 +282,9 @@ const (
 // toolkits and the whole point of the feature is a chord the local desktop would
 // otherwise swallow.
 func (a *x11Area) SendKeys(keysyms []uint32) error {
+	if a.destroyed() {
+		return ErrNoX11
+	}
 	if len(keysyms) == 0 {
 		return errors.New("ui: no keys to send")
 	}
@@ -330,6 +344,16 @@ func keycodeForKeysym(keysyms []xproto.Keysym, perKeycode int, first xproto.Keyc
 		}
 	}
 	return 0, false
+}
+
+// destroyed reports whether Destroy already closed the X connection.
+func (a *x11Area) destroyed() bool {
+	select {
+	case <-a.stop:
+		return true
+	default:
+		return false
+	}
 }
 
 func (a *x11Area) Destroy() {

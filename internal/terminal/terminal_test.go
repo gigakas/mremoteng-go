@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func rowText(snapshot Snapshot, row int) string {
@@ -289,5 +290,167 @@ func TestEmulator_AltScreen_DoesNotFillScrollback(t *testing.T) {
 	}
 	if emulator.HistoryLen() == 0 {
 		t.Fatal("history stayed empty after returning to the normal screen")
+	}
+}
+
+// hostileCSISequences are control sequences a remote host can send that once
+// crashed the application (negative or overflowing parameters reaching a slice)
+// or hung it (an unbounded loop over the parameter). Each one must leave the
+// emulator usable.
+var hostileCSISequences = []string{
+	"\x1b[-1@",
+	"\x1b[-1P",
+	"\x1b[-1X",
+	"\x1b[-1L",
+	"\x1b[-1M",
+	"ab\x1b[9223372036854775807@",
+	"ab\x1b[9223372036854775807P",
+	"ab\x1b[9223372036854775807I",
+	"ab\x1b[9223372036854775807Z",
+	"ab\x1b[9223372036854775807X",
+	"ab\x1b[9223372036854775807L",
+	"ab\x1b[9223372036854775807M",
+	"ab\x1b[9223372036854775807S",
+	"ab\x1b[9223372036854775807T",
+	"ab\x1b[9223372036854775807;9223372036854775807H",
+	"ab\x1b[1;-1;5m",
+}
+
+// TestEmulator_WriteHostileCSIParameters_DoesNotPanicOrHang is the regression
+// test for a remote host taking the application down: vt10x trusts the numeric
+// parameters, so they are bounded before they reach it.
+func TestEmulator_WriteHostileCSIParameters_DoesNotPanicOrHang(t *testing.T) {
+	for _, sequence := range hostileCSISequences {
+		t.Run(fmt.Sprintf("%q", sequence), func(t *testing.T) {
+			emulator := New(20, 4)
+			_, _ = emulator.Write([]byte("ab"))
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				// A panic in this goroutine fails the test process; a loop
+				// never closes done and the timeout reports it.
+				_, _ = emulator.Write([]byte(sequence))
+			}()
+			select {
+			case <-done:
+			case <-time.After(10 * time.Second):
+				t.Fatalf("Write(%q) did not return: the sequence loops forever", sequence)
+			}
+			if _, err := emulator.Write([]byte("ok")); err != nil {
+				t.Fatalf("Write after %q: %v", sequence, err)
+			}
+			if got := emulator.Snapshot().Cols; got != 20 {
+				t.Errorf("columns = %d after %q, want 20", got, sequence)
+			}
+		})
+	}
+}
+
+// TestEmulator_WriteHostileCSISplitAcrossWrites_DoesNotPanicOrHang covers the
+// same sequences when a network read splits them: the sanitizer keeps its state
+// between Write calls, so the number is still bounded.
+func TestEmulator_WriteHostileCSISplitAcrossWrites_DoesNotPanicOrHang(t *testing.T) {
+	cases := []struct{ name, first, second string }{
+		{"negative parameter", "\x1b[-1", "@"},
+		{"negative delete", "\x1b[-", "1P"},
+		{"overflowing insert", "\x1b[922337203685477580", "7@"},
+		{"overflowing tab", "\x1b[9223372036854775807", "I"},
+		{"overflowing back tab", "\x1b[9223372036854775807", "Z"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			emulator := New(20, 4)
+			_, _ = emulator.Write([]byte("ab"))
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				_, _ = emulator.Write([]byte(test.first))
+				_, _ = emulator.Write([]byte(test.second))
+			}()
+			select {
+			case <-done:
+			case <-time.After(10 * time.Second):
+				t.Fatalf("Write(%q, %q) did not return", test.first, test.second)
+			}
+			if _, err := emulator.Write([]byte("ok")); err != nil {
+				t.Fatalf("Write after %q%q: %v", test.first, test.second, err)
+			}
+		})
+	}
+}
+
+// TestEmulator_FeedWhenVT10XPanics_Recovers pins the backstop: the sanitizer is
+// meant to keep such parameters away, and a missed one must not take the
+// application down with it.
+func TestEmulator_FeedWhenVT10XPanics_Recovers(t *testing.T) {
+	emulator := New(20, 4)
+	if _, panicked := emulator.feed([]byte("\x1b[-1@")); !panicked {
+		t.Skip("vt10x no longer panics on a negative parameter; nothing to recover")
+	}
+	if _, err := emulator.Write([]byte("still alive")); err != nil {
+		t.Fatalf("Write after a recovered panic: %v", err)
+	}
+	if got := rowText(emulator.Snapshot(), 0); got != "still alive" {
+		t.Errorf("row 0 = %q, want the emulator to keep working", got)
+	}
+}
+
+// TestEmulator_WriteSplitMultibyteRune_KeepsTheRune is the regression test for a
+// rune split by a network read: the incomplete tail is held and prepended to the
+// next Write instead of being dropped.
+func TestEmulator_WriteSplitMultibyteRune_KeepsTheRune(t *testing.T) {
+	cases := []struct {
+		name   string
+		text   string
+		splits []int
+	}{
+		{"two bytes", "é", []int{1}},
+		{"four bytes", "😀", []int{1, 2, 3}},
+		{"text then rune", "hi😀", []int{3}},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			emulator := New(20, 4)
+			encoded := []byte(test.text)
+			previous := 0
+			for _, at := range test.splits {
+				part := encoded[previous:at]
+				if written, err := emulator.Write(part); err != nil || written != len(part) {
+					t.Fatalf("Write(%q) = %d, %v; want %d, nil", part, written, err, len(part))
+				}
+				previous = at
+			}
+			rest := encoded[previous:]
+			if written, err := emulator.Write(rest); err != nil || written != len(rest) {
+				t.Fatalf("Write(%q) = %d, %v; want %d, nil", rest, written, err, len(rest))
+			}
+			if got := rowText(emulator.Snapshot(), 0); got != test.text {
+				t.Errorf("row 0 = %q, want %q", got, test.text)
+			}
+		})
+	}
+}
+
+// TestEmulator_ResetRIS_ClearsTheWholeWideScreen covers ESC c: vt10x passes the
+// screen bounds to clear() in the wrong order, so on a screen wider than it is
+// tall it emptied only a square in the top-left corner.
+func TestEmulator_ResetRIS_ClearsTheWholeWideScreen(t *testing.T) {
+	emulator := New(24, 4)
+	// ESC # 8 is the alignment test: it fills every cell with 'E'.
+	_, _ = emulator.Write([]byte("\x1b#8"))
+	if got := rowText(emulator.Snapshot(), 0); got != strings.Repeat("E", 24) {
+		t.Fatalf("setup row 0 = %q, want the screen filled", got)
+	}
+	_, _ = emulator.Write([]byte("\x1bc"))
+	snapshot := emulator.Snapshot()
+	for y, row := range snapshot.Cells {
+		for x, cell := range row {
+			if cell.Rune != 0 && cell.Rune != ' ' {
+				t.Fatalf("cell (%d,%d) = %q after ESC c, want it cleared", x, y, cell.Rune)
+			}
+		}
+	}
+	if snapshot.CursorX != 0 || snapshot.CursorY != 0 {
+		t.Errorf("cursor = (%d,%d) after ESC c, want (0,0)", snapshot.CursorX, snapshot.CursorY)
 	}
 }

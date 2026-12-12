@@ -6,15 +6,22 @@
 #   into dist/mremoteng-go-<version>.<arch>.rpm.
 #
 # Both binaries the release ships are installed (the application and the WebKit helper the
-# embedded web view runs), with the desktop entry and the icon. The dependency list mirrors
-# scripts/package-deb.sh; keep the two in step.
+# embedded web view runs), with the desktop entry and the icon. The dependency list is the
+# Fedora counterpart of scripts/package-deb.sh: same features, distribution package names.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 version=$(cat VERSION 2>/dev/null || echo devel)
 arch=$(uname -m)
+# release.sh names the tarball after the Go architecture (amd64), not after
+# uname -m (x86_64), so the two must not be used interchangeably.
+case "$arch" in
+    x86_64) goarch=amd64 ;;
+    aarch64) goarch=arm64 ;;
+    *) goarch=$arch ;;
+esac
 release_root="${RPMBUILD_ROOT:-$PWD/dist/rpmbuild}"
-tarball="dist/mremoteng-go-${version}-linux-${arch}.tar.gz"
+tarball="dist/mremoteng-go-${version}-linux-${goarch}.tar.gz"
 
 if ! command -v rpmbuild >/dev/null 2>&1; then
     cat >&2 <<EOF
@@ -51,9 +58,9 @@ Summary: mRemoteNG-style connection manager for Linux
 License: MIT
 BuildArch: ${arch}
 Source0: ${tarball##*/}
-Requires: freerdp3-x11 or freerdp-x11
-Requires: libwebkit2gtk-4.1-0
-Requires: libgtk-3-0
+Requires: freerdp
+Requires: webkit2gtk4.1
+Requires: gtk3
 Suggests: openssh-client
 %description
 A Linux-first connection manager that mirrors the mRemoteNG desktop layout: a

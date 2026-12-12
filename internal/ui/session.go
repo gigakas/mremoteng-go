@@ -75,6 +75,9 @@ type sessionPanel struct {
 
 	hidConfig bool
 
+	// attempt numbers the connection attempt in flight; see attempts.go.
+	attempt int
+
 	// pane is this panel's cell in the tab's split layout.
 	pane *paneNode
 }
@@ -320,13 +323,8 @@ func (p *sessionPanel) connectShell() {
 		p.setProblem("Add a username in the Config panel and save the connection before connecting.")
 		return
 	}
-	p.setConnecting("Connecting to " + p.profile.Host + " ...")
-	target := p.target()
 	options := sshclient.Options{Password: p.passwordFor(), Timeout: 15 * time.Second}
-	go func() {
-		shell, result, err := p.screen.openShell(target, options, sshclient.TermSize{Cols: 80, Rows: 24})
-		runOnUI(func() { p.applyConnect(target, options, shell, result, err) })
-	}()
+	p.dialShell(p.target(), options)
 }
 
 func (p *sessionPanel) applyConnect(target sshclient.Target, options sshclient.Options, shell shellSession, result sshclient.Result, err error) {
@@ -337,7 +335,7 @@ func (p *sessionPanel) applyConnect(target sshclient.Target, options sshclient.O
 			p.screen.confirm("Unverified SSH host key",
 				fmt.Sprintf("The host key for %s is not in known_hosts.\n\nFingerprint: %s\n\nConnect and trust it for this session?",
 					target.Host, unknown.Fingerprint),
-				func() { p.retryTrusted(options) }, func() { p.setConnected(false) })
+				func() { p.retryTrusted(options, unknown.Fingerprint) }, func() { p.setConnected(false) })
 			return
 		}
 		p.setConnected(false)
@@ -347,11 +345,30 @@ func (p *sessionPanel) applyConnect(target sshclient.Target, options sshclient.O
 	p.startSession(shell, result)
 }
 
-func (p *sessionPanel) retryTrusted(options sshclient.Options) {
-	target := p.target()
-	options.AcceptAnyHostKey = true
-	shell, result, err := p.screen.openShell(target, options, sshclient.TermSize{Cols: 80, Rows: 24})
-	p.applyConnect(target, options, shell, result, err)
+// retryTrusted dials again, accepting only the key the user just approved: a
+// host that answers with a different one is reported as unknown again.
+func (p *sessionPanel) retryTrusted(options sshclient.Options, fingerprint string) {
+	options.TrustedFingerprint = fingerprint
+	p.dialShell(p.target(), options)
+}
+
+// dialShell opens the session off the UI thread and applies the result unless
+// the tab stopped waiting for it.
+func (p *sessionPanel) dialShell(target sshclient.Target, options sshclient.Options) {
+	p.setConnecting("Connecting to " + target.Host + " ...")
+	attempt := p.beginAttempt()
+	go func() {
+		shell, result, err := p.screen.openShell(target, options, sshclient.TermSize{Cols: 80, Rows: 24})
+		runOnUI(func() {
+			if p.stale(attempt) {
+				if err == nil {
+					discard(shell, nil)
+				}
+				return
+			}
+			p.applyConnect(target, options, shell, result, err)
+		})
+	}()
 }
 
 func (p *sessionPanel) startSession(shell shellSession, result sshclient.Result) {
@@ -385,7 +402,12 @@ func (p *sessionPanel) maximiseTerminal() {
 }
 
 func (p *sessionPanel) readOutput(shell shellSession) {
-	pumpBytes(shell.Output(), p.applyOutput, p.sessionClosed)
+	pumpBytes(shell.Output(), p.applyOutput, func() {
+		// An earlier session can report its end after the next one started.
+		if p.shell == shell {
+			p.sessionClosed()
+		}
+	})
 }
 
 func (p *sessionPanel) applyOutput(data []byte) {
@@ -417,6 +439,7 @@ func (p *sessionPanel) sessionClosed() {
 // shutdown ends any live session without touching the UI, used on application
 // exit so no child process or embedded window survives.
 func (p *sessionPanel) shutdown() {
+	p.cancelAttempts()
 	p.closeWebView()
 	if p.shell != nil {
 		_ = p.shell.Close()
@@ -480,6 +503,7 @@ func (p *sessionPanel) closeSelf() {
 }
 
 func (p *sessionPanel) disconnectShell() {
+	p.cancelAttempts()
 	if p.web != nil {
 		p.closeWebView()
 		p.releaseEmbedded()

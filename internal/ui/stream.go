@@ -55,9 +55,16 @@ func (p *sessionPanel) connectStream() {
 	resolved := p.screen.resolve(p.profile)
 	address := net.JoinHostPort(resolved.Host, strconv.Itoa(resolved.Port))
 	config := telnetclient.Config{Mode: mode, Username: resolved.Username, Timeout: 10 * time.Second}
+	attempt := p.beginAttempt()
 	go func() {
 		session, err := p.screen.dialStream(address, config)
 		runOnUI(func() {
+			if p.stale(attempt) {
+				if err == nil {
+					discard(session, nil)
+				}
+				return
+			}
 			if err != nil {
 				p.setConnected(false)
 				p.setProblem(string(mode) + " connection failed: " + err.Error())

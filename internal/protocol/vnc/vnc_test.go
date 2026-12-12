@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/binary"
 	"errors"
+	"image"
 	"io"
 	"net"
 	"testing"
@@ -293,5 +294,204 @@ func TestChooseSecurity_Offers_PrefersNoneThenVNCAuth(t *testing.T) {
 		if got := chooseSecurity(c.offered); got != c.want {
 			t.Errorf("chooseSecurity(%v) = %d, want %d", c.offered, got, c.want)
 		}
+	}
+}
+
+// serveHandshake runs the RFB 3.8 handshake for a framebuffer of the given size
+// and consumes the first FramebufferUpdateRequest. It reports whether the
+// exchange completed.
+func serveHandshake(conn net.Conn, reader *bufio.Reader, width, height int) bool {
+	_, _ = conn.Write([]byte("RFB 003.008\n"))
+	if _, err := io.ReadFull(reader, make([]byte, 12)); err != nil {
+		return false
+	}
+	if _, err := conn.Write([]byte{1, securityNone}); err != nil {
+		return false
+	}
+	if _, err := reader.ReadByte(); err != nil {
+		return false
+	}
+	if _, err := conn.Write([]byte{0, 0, 0, 0}); err != nil {
+		return false
+	}
+	if _, err := reader.ReadByte(); err != nil {
+		return false
+	}
+	init := make([]byte, 24)
+	binary.BigEndian.PutUint16(init[0:2], uint16(width))
+	binary.BigEndian.PutUint16(init[2:4], uint16(height))
+	if _, err := conn.Write(init); err != nil {
+		return false
+	}
+	if _, err := io.ReadFull(reader, make([]byte, 20)); err != nil { // SetPixelFormat
+		return false
+	}
+	header := make([]byte, 4)
+	if _, err := io.ReadFull(reader, header); err != nil || header[0] != 2 {
+		return false
+	}
+	count := int(binary.BigEndian.Uint16(header[2:4]))
+	if _, err := io.ReadFull(reader, make([]byte, 4*count)); err != nil { // SetEncodings
+		return false
+	}
+	if _, err := io.ReadFull(reader, make([]byte, 10)); err != nil { // FramebufferUpdateRequest
+		return false
+	}
+	return true
+}
+
+// startUpdateServer completes the handshake and then sends update after delay.
+func startUpdateServer(t *testing.T, width, height int, delay time.Duration, update []byte) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		if !serveHandshake(conn, bufio.NewReader(conn), width, height) {
+			return
+		}
+		time.Sleep(delay)
+		if _, err := conn.Write(update); err != nil {
+			return
+		}
+		_, _ = io.Copy(io.Discard, conn)
+	}()
+	return listener.Addr().String()
+}
+
+// pipeClient builds a Client over an in-memory loopback pipe.
+func pipeClient(t *testing.T) (*Client, net.Conn) {
+	t.Helper()
+	local, peer := net.Pipe()
+	client := &Client{
+		conn:   local,
+		reader: bufio.NewReader(local),
+		width:  2,
+		height: 2,
+		img:    image.NewRGBA(image.Rect(0, 0, 2, 2)),
+	}
+	t.Cleanup(func() {
+		_ = local.Close()
+		_ = peer.Close()
+	})
+	return client, peer
+}
+
+func TestReadUpdate_RectangleOutsideFramebuffer_ReturnsError(t *testing.T) {
+	update := []byte{0, 0, 0, 1} // FramebufferUpdate with one rectangle
+	rect := make([]byte, 12)
+	binary.BigEndian.PutUint16(rect[0:2], 1) // x
+	binary.BigEndian.PutUint16(rect[2:4], 1) // y
+	binary.BigEndian.PutUint16(rect[4:6], 2) // width
+	binary.BigEndian.PutUint16(rect[6:8], 2) // height
+	binary.BigEndian.PutUint32(rect[8:12], encodingRaw)
+	update = append(update, rect...)
+	update = append(update, make([]byte, 2*2*4)...)
+
+	client, err := Dial(startUpdateServer(t, 2, 2, 0, update), Config{Timeout: 2 * time.Second})
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	defer func() { _ = client.Close() }()
+	if err := client.ReadMessage(); err == nil {
+		t.Fatal("ReadMessage accepted a rectangle outside the 2x2 framebuffer")
+	}
+}
+
+func TestDial_FramebufferExceedingLimit_IsRejected(t *testing.T) {
+	address := startUpdateServer(t, 8193, 1, 0, nil)
+	_, err := Dial(address, Config{Timeout: 2 * time.Second})
+	if err == nil {
+		t.Fatal("Dial accepted a framebuffer wider than the supported maximum")
+	}
+}
+
+func TestDial_SilentServer_HandshakeHonoursTimeout(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	stop := make(chan struct{})
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		<-stop // keep the socket open without writing anything
+	}()
+	t.Cleanup(func() { close(stop) })
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := Dial(listener.Addr().String(), Config{Timeout: 150 * time.Millisecond})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("Dial succeeded against a silent server")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Dial did not honour Config.Timeout during the handshake")
+	}
+}
+
+func TestDial_AfterHandshake_ClearsDeadline(t *testing.T) {
+	address := startUpdateServer(t, 2, 2, 400*time.Millisecond, []byte{2}) // Bell
+	client, err := Dial(address, Config{Timeout: 150 * time.Millisecond})
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	defer func() { _ = client.Close() }()
+	if err := client.ReadMessage(); err != nil {
+		t.Fatalf("ReadMessage after the handshake deadline: %v", err)
+	}
+}
+
+func TestReadSecurityFailure_OversizedReason_ReturnsError(t *testing.T) {
+	client, peer := pipeClient(t)
+	go func() {
+		header := make([]byte, 4)
+		binary.BigEndian.PutUint32(header, 1<<16) // larger than any sane reason
+		_, _ = peer.Write(header)
+	}()
+	done := make(chan error, 1)
+	go func() { done <- client.readSecurityFailure() }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrAuthFailed) {
+			t.Fatalf("readSecurityFailure = %v, want ErrAuthFailed", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("readSecurityFailure tried to read an unbounded reason")
+	}
+}
+
+func TestReadMessage_OversizedCutText_IsRejected(t *testing.T) {
+	client, peer := pipeClient(t)
+	go func() {
+		header := make([]byte, 8)
+		header[0] = 3 // ServerCutText, three padding bytes follow
+		binary.BigEndian.PutUint32(header[4:8], 4<<20)
+		_, _ = peer.Write(header)
+	}()
+	done := make(chan error, 1)
+	go func() { done <- client.ReadMessage() }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("ReadMessage accepted an oversized cut text")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("ReadMessage tried to discard an unbounded cut text")
 	}
 }

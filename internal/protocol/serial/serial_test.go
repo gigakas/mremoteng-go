@@ -231,3 +231,36 @@ func TestTermios_MapsFlowControl(t *testing.T) {
 		t.Errorf("FlowControls = %v, want none first", controls)
 	}
 }
+
+// TestClose_WhileAReadIsPending_UnblocksTheRead is the regression test for the
+// descriptor being switched to blocking mode by file.Fd(): Read then sat in the
+// kernel after Close, and the next bytes the device sent were delivered to a
+// port the application had already discarded.
+func TestClose_WhileAReadIsPending_UnblocksTheRead(t *testing.T) {
+	slave, master := ptyPair(t)
+	conn, err := Open(Config{Device: slave})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	read := make(chan error, 1)
+	go func() {
+		buffer := make([]byte, 16)
+		_, err := conn.Read(buffer)
+		read <- err
+	}()
+	// Give the read time to reach the kernel before the port is closed.
+	time.Sleep(100 * time.Millisecond)
+	if err := conn.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	select {
+	case err := <-read:
+		if err == nil {
+			t.Fatal("Read returned without an error after Close")
+		}
+	case <-time.After(5 * time.Second):
+		// Unblock the leaked read so the test binary can exit cleanly.
+		_, _ = master.WriteString("late")
+		t.Fatal("Read stayed blocked after Close: the descriptor is in blocking mode")
+	}
+}

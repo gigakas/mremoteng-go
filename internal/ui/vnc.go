@@ -114,9 +114,18 @@ func (p *sessionPanel) connectVNC() {
 	p.setConnecting("Connecting to " + p.profile.Host + " (VNC) ...")
 	resolved := p.screen.resolve(p.profile)
 	address := net.JoinHostPort(resolved.Host, strconv.Itoa(resolved.Port))
+	// Read on the UI thread; an empty field falls back to the vault.
+	config := vncclient.Config{Password: p.passwordFor(), Timeout: 10 * time.Second}
+	attempt := p.beginAttempt()
 	go func() {
-		session, err := p.screen.dialVNC(address, vncclient.Config{Password: p.password.Text, Timeout: 10 * time.Second})
+		session, err := p.screen.dialVNC(address, config)
 		runOnUI(func() {
+			if p.stale(attempt) {
+				if err == nil {
+					discard(session, nil)
+				}
+				return
+			}
 			if err != nil {
 				p.setConnected(false)
 				p.setProblem("VNC connection failed: " + err.Error())

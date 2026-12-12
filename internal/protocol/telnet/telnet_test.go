@@ -126,3 +126,70 @@ func TestParseMode_RejectsUnknown(t *testing.T) {
 		t.Fatal("ParseMode accepted SSH")
 	}
 }
+
+// readN reads exactly want application bytes or reports a timeout.
+func readN(t *testing.T, client *Conn, want int) string {
+	t.Helper()
+	if err := client.conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatalf("set read deadline: %v", err)
+	}
+	buffer := make([]byte, 16)
+	got := make([]byte, 0, want)
+	for len(got) < want {
+		n, err := client.Read(buffer)
+		got = append(got, buffer[:n]...)
+		if err != nil {
+			t.Fatalf("Read after %q: %v", got, err)
+		}
+	}
+	return string(got)
+}
+
+func TestRead_IACSplitAcrossPackets_PreservesParserState(t *testing.T) {
+	address := startServer(t, func(conn net.Conn) {
+		_, _ = conn.Write([]byte{'a', iac})
+		time.Sleep(100 * time.Millisecond)
+		_, _ = conn.Write([]byte{will, 1, 'b'})
+		time.Sleep(50 * time.Millisecond)
+	})
+	client, err := Dial(address, Config{Mode: ModeTelnet, Timeout: 2 * time.Second})
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	defer func() { _ = client.Close() }()
+	if got := readN(t, client, 2); got != "ab" {
+		t.Fatalf("read = %q, want ab", got)
+	}
+}
+
+func TestRead_SubnegotiationSplitAcrossPackets_IsConsumed(t *testing.T) {
+	address := startServer(t, func(conn net.Conn) {
+		_, _ = conn.Write([]byte{'x', iac, 250, 1}) // IAC SB
+		time.Sleep(100 * time.Millisecond)
+		_, _ = conn.Write([]byte{'a', iac, 240, 'y'}) // IAC SE
+		time.Sleep(50 * time.Millisecond)
+	})
+	client, err := Dial(address, Config{Mode: ModeTelnet, Timeout: 2 * time.Second})
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	defer func() { _ = client.Close() }()
+	if got := readN(t, client, 2); got != "xy" {
+		t.Fatalf("read = %q, want xy", got)
+	}
+}
+
+func TestRead_SubnegotiationInOnePacket_IsConsumed(t *testing.T) {
+	address := startServer(t, func(conn net.Conn) {
+		_, _ = conn.Write([]byte{'a', iac, 250, 1, 0, 's', 'e', 'c', iac, 240, 'b'}) // IAC SB ... IAC SE
+		time.Sleep(50 * time.Millisecond)
+	})
+	client, err := Dial(address, Config{Mode: ModeTelnet, Timeout: 2 * time.Second})
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	defer func() { _ = client.Close() }()
+	if got := readN(t, client, 2); got != "ab" {
+		t.Fatalf("read = %q, want ab", got)
+	}
+}

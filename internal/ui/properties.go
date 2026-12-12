@@ -26,6 +26,8 @@ type propertiesPanel struct {
 	port   *widget.Entry
 	user   *widget.Entry
 
+	domain *widget.Entry
+
 	inheritUser *widget.Check
 	inheritPort *widget.Check
 
@@ -56,6 +58,8 @@ func newPropertiesPanel(s *screen) *propertiesPanel {
 	p.port.SetPlaceHolder("22")
 	p.user = widget.NewEntry()
 	p.user.SetPlaceHolder("deploy")
+	p.domain = widget.NewEntry()
+	p.domain.SetPlaceHolder("RDP only, optional")
 	p.inheritUser = widget.NewCheck("From folder", nil)
 	p.inheritPort = widget.NewCheck("From folder", nil)
 	p.inheritUser.OnChanged = func(bool) { s.refreshInheritance() }
@@ -80,6 +84,7 @@ func newPropertiesPanel(s *screen) *propertiesPanel {
 		widget.NewFormItem("Port", p.port),
 		widget.NewFormItem("Username", container.NewBorder(nil, nil, nil, p.inheritUser, p.user)),
 		widget.NewFormItem("Port inherited", p.inheritPort),
+		widget.NewFormItem("Domain", p.domain),
 	)
 	buttons := container.NewHBox(p.save, p.revert)
 	header := container.NewBorder(nil, nil, nil, hide,
@@ -102,6 +107,7 @@ func (p *propertiesPanel) populate(profile profiles.Profile) {
 	p.host.SetText(profile.Host)
 	p.port.SetText(strconv.Itoa(profile.Port))
 	p.user.SetText(profile.Username)
+	p.domain.SetText(profile.Domain)
 }
 
 func (p *propertiesPanel) rawForm(id string, protocol profiles.Protocol) profiles.Profile {
@@ -117,6 +123,7 @@ func (p *propertiesPanel) rawForm(id string, protocol profiles.Protocol) profile
 		Host:            strings.TrimSpace(p.host.Text),
 		Port:            port,
 		Username:        strings.TrimSpace(p.user.Text),
+		Domain:          strings.TrimSpace(p.domain.Text),
 		InheritUsername: p.inheritUser.Checked,
 		InheritPort:     p.inheritPort.Checked,
 	}

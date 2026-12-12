@@ -61,9 +61,17 @@ func (p *sessionPanel) connectHTTP() {
 		p.openInBrowser(url, "there is no window to embed into ("+embedErr.Error()+")")
 		return
 	}
+	attempt := p.beginAttempt()
 	go func() {
 		session, err := p.screen.launchWeb(area.ID(), url)
 		runOnUI(func() {
+			if p.stale(attempt) {
+				if err != nil {
+					session = nil
+				}
+				discard(session, area)
+				return
+			}
 			if err != nil {
 				area.Destroy()
 				p.setConnected(false)

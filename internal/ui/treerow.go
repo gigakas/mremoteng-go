@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image/color"
+	"math"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -107,7 +108,11 @@ type treeRow struct {
 	kind   treeRowKind
 	name   *widget.Label
 	badge  *protocolBadge
-	drag   fyne.Delta
+	// drag accumulates the gesture and remembers the last pointer position,
+	// because DragEnd itself carries no event.
+	drag     fyne.Delta
+	dragAt   fyne.Position
+	dragFrom fyne.Position
 }
 
 type treeRowKind int
@@ -132,26 +137,37 @@ func (r *treeRow) CreateRenderer() fyne.WidgetRenderer {
 }
 
 func (r *treeRow) setFolder(uid, name string) {
-	r.uid, r.kind = uid, rowFolder
+	r.register(uid)
+	r.kind = rowFolder
 	r.name.TextStyle = fyne.TextStyle{Bold: true}
 	r.name.SetText(name)
 	r.badge.Hide()
-	if r.screen != nil {
-		r.screen.rows[uid] = r
-	}
 	r.Refresh()
 }
 
 func (r *treeRow) setConnection(uid string, profile profiles.Profile) {
-	r.uid, r.kind = uid, rowConnection
+	r.register(uid)
+	r.kind = rowConnection
 	r.name.TextStyle = fyne.TextStyle{Bold: false}
 	r.name.SetText(profile.Name)
 	r.badge.Set(profile.Protocol)
 	r.badge.Show()
-	if r.screen != nil {
-		r.screen.rows[uid] = r
-	}
 	r.Refresh()
+}
+
+// register records this row for uid and forgets the uid it showed before. Fyne
+// pools row objects across tree nodes, so a stale entry would later resolve a
+// drop or a context menu to the wrong folder.
+func (r *treeRow) register(uid string) {
+	if r.screen == nil {
+		r.uid = uid
+		return
+	}
+	if r.uid != "" && r.uid != uid && r.screen.rows[r.uid] == r {
+		delete(r.screen.rows, r.uid)
+	}
+	r.uid = uid
+	r.screen.rows[uid] = r
 }
 
 // Tapped opens the row. The tree's own node may not receive taps once the row
@@ -171,23 +187,37 @@ func (r *treeRow) TappedSecondary(event *fyne.PointEvent) {
 	r.screen.showRowMenu(r.uid, event.AbsolutePosition)
 }
 
-// Dragged accumulates the pointer delta so DragEnd can resolve the drop point
-// even when the driver reports a zero absolute position.
+// dragThreshold is the movement in pixels that separates a drag from the jitter
+// of a click. A gesture shorter than this is ignored, so a slightly shaky click
+// cannot relocate a connection.
+const dragThreshold = 8
+
+// Dragged accumulates the pointer movement and remembers where it is, because
+// DragEnd receives no event of its own.
 func (r *treeRow) Dragged(event *fyne.DragEvent) {
 	r.drag.DX += event.Dragged.DX
 	r.drag.DY += event.Dragged.DY
+	r.dragAt = event.AbsolutePosition
+	r.dragFrom = event.Position
 }
 
-// DragEnd moves a connection onto the folder under the pointer.
-func (r *treeRow) DragEnd(event *fyne.DragEvent) {
-	point := event.AbsolutePosition
-	if point == (fyne.Position{}) && r.screen != nil {
-		origin := fyne.CurrentApp().Driver().AbsolutePositionForObject(r)
-		point = origin.Add(event.Position).Add(fyne.NewPos(r.drag.DX, r.drag.DY))
-	}
-	r.drag = fyne.Delta{}
-	if r.screen == nil || r.kind != rowConnection {
+// DragEnd moves a connection onto the row under the pointer.
+func (r *treeRow) DragEnd() {
+	delta, point, relative := r.drag, r.dragAt, r.dragFrom
+	r.drag, r.dragAt, r.dragFrom = fyne.Delta{}, fyne.Position{}, fyne.Position{}
+	if math.Hypot(float64(delta.DX), float64(delta.DY)) < dragThreshold {
 		return
+	}
+	if r.screen == nil || r.kind != rowConnection || r.uid == "" {
+		return
+	}
+	if point == (fyne.Position{}) {
+		origin := fyne.CurrentApp().Driver().AbsolutePositionForObject(r)
+		point = origin.Add(relative).Add(fyne.NewPos(delta.DX, delta.DY))
 	}
 	r.screen.dropConnection(r.uid, point)
 }
+
+// The row must satisfy fyne.Draggable with its no-argument DragEnd, or Fyne
+// never starts a drag at all.
+var _ fyne.Draggable = (*treeRow)(nil)

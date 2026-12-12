@@ -94,10 +94,11 @@ func Deserialize(data []byte, options Options) (*Document, error) {
 	if len(password) == 0 {
 		password = []byte(defaultPassword)
 	}
-	if metadata.Protected == "" {
+	protected := compactCiphertext(metadata.Protected)
+	if protected == "" {
 		return nil, fmt.Errorf("%w: missing Protected attribute", ErrAuthentication)
 	}
-	if _, err := provider.Decrypt(compactCiphertext(metadata.Protected), password); err != nil {
+	if _, err := provider.Decrypt(protected, password); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrAuthentication, err)
 	}
 

@@ -593,6 +593,46 @@ func TestStore_Save_RejectsALayoutTheWindowCannotRebuild(t *testing.T) {
 	}
 }
 
+func TestStore_LoadInvalidLayoutsAndOrder_DropsThemAndStillSaves(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "profiles.json")
+	data := `{"version":2,
+	  "tab_layouts":{
+	    "good":{"split":true,"side_by_side":true,"a":{},"b":{}},
+	    "missing-side":{"split":true,"a":{}},
+	    "bad-offset":{"split":true,"offset":2,"a":{},"b":{}}
+	  },
+	  "order":["c:web","","  ","c:bad\nkey","f:Team"],
+	  "profiles":[{"id":"web","name":"web","protocol":"SSH","host":"web","port":22}]}`
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	document, err := NewStore(path).Load()
+	if err != nil {
+		t.Fatalf("Load = %v, want the invalid cosmetic entries dropped", err)
+	}
+	if _, ok := document.TabLayouts["good"]; !ok {
+		t.Error("the valid tab layout was dropped")
+	}
+	for _, key := range []string{"missing-side", "bad-offset"} {
+		if _, ok := document.TabLayouts[key]; ok {
+			t.Errorf("invalid layout %q was kept", key)
+		}
+	}
+	want := []string{"c:web", "f:Team"}
+	if len(document.Order) != len(want) {
+		t.Fatalf("order = %v, want %v", document.Order, want)
+	}
+	for i := range want {
+		if document.Order[i] != want[i] {
+			t.Errorf("order[%d] = %q, want %q", i, document.Order[i], want[i])
+		}
+	}
+	if err := NewStore(path).Save(document); err != nil {
+		t.Fatalf("Save after Load = %v, want the cleaned document to save", err)
+	}
+}
+
 func TestStore_Order_RoundTripsAndIsValidated(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "profiles.json")
 	store := NewStore(path)

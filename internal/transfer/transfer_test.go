@@ -88,10 +88,10 @@ func TestReadXML_PasswordIsCountedAndNeverCarried(t *testing.T) {
 func TestReadXML_UnsupportedProtocolIsSkipped(t *testing.T) {
 	root, _ := connection.NewRootInfo()
 	info, _ := connection.NewConnectionInfoWithID("55555555-5555-4555-8555-555555555555")
-	info.Raw.Name = "vnc01"
-	info.Raw.Hostname = "vnc01.example.com"
-	info.Raw.Port = 5900
-	info.Raw.Protocol = connection.ProtocolVNC
+	info.Raw.Name = "helpdesk"
+	info.Raw.Hostname = "helpdesk.example.com"
+	info.Raw.Port = 0
+	info.Raw.Protocol = connection.ProtocolAnyDesk
 	_ = root.AddChild(info)
 	data, err := connectionxml.Serialize(&connectionxml.Document{Root: root}, connectionxml.SerializeOptions{})
 	if err != nil {
@@ -102,7 +102,7 @@ func TestReadXML_UnsupportedProtocolIsSkipped(t *testing.T) {
 		t.Fatalf("ReadXML: %v", err)
 	}
 	if len(preview.Profiles) != 0 || preview.Unsupported != 1 {
-		t.Fatalf("preview = %+v, want the VNC row skipped", preview)
+		t.Fatalf("preview = %+v, want the AnyDesk row skipped", preview)
 	}
 }
 
@@ -165,11 +165,192 @@ func TestWriteCSV_RoundTripsThroughTheSerializer(t *testing.T) {
 	}
 }
 
+type nativeExportCase struct {
+	protocol profiles.Protocol
+	host     string
+	port     int
+}
+
+func nativeExportCases() []nativeExportCase {
+	return []nativeExportCase{
+		{profiles.SSH, "ssh.example.com", 22},
+		{profiles.RDP, "rdp.example.com", 3389},
+		{profiles.VNC, "vnc.example.com", 5900},
+		{profiles.TELNET, "telnet.example.com", 23},
+		{profiles.RAW, "raw.example.com", 23},
+		{profiles.RLOGIN, "rlogin.example.com", 513},
+		{profiles.HTTP, "http.example.com", 80},
+		{profiles.SERIAL, "/dev/ttyS0", 0},
+	}
+}
+
+func TestWriteXML_EveryNativeProtocol_RoundTripsWithoutSubstitution(t *testing.T) {
+	for _, test := range nativeExportCases() {
+		test := test
+		t.Run(string(test.protocol), func(t *testing.T) {
+			id, err := profiles.NewID()
+			if err != nil {
+				t.Fatalf("NewID: %v", err)
+			}
+			profile := profiles.Profile{ID: id, Name: "endpoint", Protocol: test.protocol, Host: test.host, Port: test.port}
+			data, err := WriteXML([]profiles.Profile{profile}, nil, "")
+			if err != nil {
+				t.Fatalf("WriteXML: %v", err)
+			}
+			preview, err := ReadXML(data, "")
+			if err != nil {
+				t.Fatalf("ReadXML: %v", err)
+			}
+			if len(preview.Profiles) != 1 {
+				t.Fatalf("profiles = %d, want the exported connection back", len(preview.Profiles))
+			}
+			if got := preview.Profiles[0].Protocol; got != test.protocol {
+				t.Fatalf("protocol = %q, want %q", got, test.protocol)
+			}
+		})
+	}
+}
+
+func TestWriteCSV_EveryNativeProtocol_RoundTripsWithoutSubstitution(t *testing.T) {
+	for _, test := range nativeExportCases() {
+		test := test
+		t.Run(string(test.protocol), func(t *testing.T) {
+			id, err := profiles.NewID()
+			if err != nil {
+				t.Fatalf("NewID: %v", err)
+			}
+			profile := profiles.Profile{ID: id, Name: "endpoint", Protocol: test.protocol, Host: test.host, Port: test.port}
+			data, err := WriteCSV([]profiles.Profile{profile}, nil)
+			if err != nil {
+				t.Fatalf("WriteCSV: %v", err)
+			}
+			preview, err := ReadCSV(data)
+			if err != nil {
+				t.Fatalf("ReadCSV: %v", err)
+			}
+			if len(preview.Profiles) != 1 {
+				t.Fatalf("profiles = %d, want the exported connection back", len(preview.Profiles))
+			}
+			if got := preview.Profiles[0].Protocol; got != test.protocol {
+				t.Fatalf("protocol = %q, want %q", got, test.protocol)
+			}
+		})
+	}
+}
+
+func inheritedProfile(t *testing.T) profiles.Profile {
+	t.Helper()
+	id, err := profiles.NewID()
+	if err != nil {
+		t.Fatalf("NewID: %v", err)
+	}
+	return profiles.Profile{ID: id, Name: "web01", Protocol: profiles.SSH,
+		Folder: "Team/Prod", Host: "web01.example.com", Port: 0,
+		InheritUsername: true, InheritPort: true}
+}
+
+func TestWriteXML_InheritedValues_AppliesFolderDefaults(t *testing.T) {
+	profile := inheritedProfile(t)
+	defaults := []profiles.FolderDefault{{Path: "Team", Username: "team-user", Port: 2222}}
+	data, err := WriteXML([]profiles.Profile{profile}, []string{"Team", "Team/Prod"}, "", defaults...)
+	if err != nil {
+		t.Fatalf("WriteXML: %v", err)
+	}
+	preview, err := ReadXML(data, "")
+	if err != nil {
+		t.Fatalf("ReadXML: %v", err)
+	}
+	if len(preview.Profiles) != 1 {
+		t.Fatalf("profiles = %d, want 1", len(preview.Profiles))
+	}
+	got := preview.Profiles[0]
+	if got.Username != "team-user" {
+		t.Errorf("username = %q, want the folder default", got.Username)
+	}
+	if got.Port != 2222 {
+		t.Errorf("port = %d, want the folder default", got.Port)
+	}
+}
+
+func TestWriteCSV_InheritedValues_AppliesFolderDefaults(t *testing.T) {
+	profile := inheritedProfile(t)
+	defaults := []profiles.FolderDefault{{Path: "Team", Username: "team-user", Port: 2222}}
+	data, err := WriteCSV([]profiles.Profile{profile}, []string{"Team", "Team/Prod"}, defaults...)
+	if err != nil {
+		t.Fatalf("WriteCSV: %v", err)
+	}
+	preview, err := ReadCSV(data)
+	if err != nil {
+		t.Fatalf("ReadCSV: %v", err)
+	}
+	if len(preview.Profiles) != 1 {
+		t.Fatalf("profiles = %d, want 1", len(preview.Profiles))
+	}
+	got := preview.Profiles[0]
+	if got.Username != "team-user" {
+		t.Errorf("username = %q, want the folder default", got.Username)
+	}
+	if got.Port != 2222 {
+		t.Errorf("port = %d, want the folder default", got.Port)
+	}
+}
+
+func TestExportXML_UnmappedProtocol_IsSkippedAndReported(t *testing.T) {
+	profile := profiles.Profile{ID: "66666666-6666-4666-8666-666666666666", Name: "legacy",
+		Protocol: "FTP", Host: "files.example.com", Port: 21}
+	result, err := ExportXML([]profiles.Profile{profile}, nil, "", nil)
+	if err != nil {
+		t.Fatalf("ExportXML: %v", err)
+	}
+	if len(result.Skipped) != 1 || result.Skipped[0].Protocol != "FTP" {
+		t.Fatalf("skipped = %+v, want the unmapped profile reported", result.Skipped)
+	}
+	preview, err := ReadXML(result.Data, "")
+	if err != nil {
+		t.Fatalf("ReadXML of the export: %v", err)
+	}
+	if len(preview.Profiles) != 0 {
+		t.Fatalf("profiles = %d, want the unmapped profile left out", len(preview.Profiles))
+	}
+}
+
 func TestSanitizeSegment_RejectsPathsAndKeepsNames(t *testing.T) {
 	if got := sanitizeSegment(" Prod/Web "); got != "Prod-Web" {
 		t.Errorf("sanitizeSegment = %q", got)
 	}
 	if got := sanitizeSegment(".."); got != "Imported folder" {
 		t.Errorf("sanitizeSegment = %q, want the fallback", got)
+	}
+}
+
+func TestWriteXML_RDPDomain_SurvivesImport(t *testing.T) {
+	profile := profiles.Profile{ID: "id-1", Name: "Win", Protocol: profiles.RDP, Host: "win.example.com", Port: 3389, Username: "admin", Domain: "CORP"}
+
+	data, err := WriteXML([]profiles.Profile{profile}, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := ReadXML(data, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(preview.Profiles) != 1 || preview.Profiles[0].Domain != "CORP" {
+		t.Errorf("imported profiles = %+v, want the CORP domain", preview.Profiles)
+	}
+}
+
+func TestReadXML_Protection_IsReportedOnlyForPasswordFiles(t *testing.T) {
+	for _, password := range []string{"", "secret"} {
+		data, err := WriteXML(nil, []string{"Team"}, password)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		preview, err := ReadXML(data, password)
+
+		if err != nil || preview.Encrypted != (password != "") {
+			t.Errorf("password %q: Encrypted = %v, err = %v", password, preview.Encrypted, err)
+		}
 	}
 }

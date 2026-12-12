@@ -8,6 +8,7 @@ package terminal
 import (
 	"bytes"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/hinshun/vt10x"
 )
@@ -81,6 +82,10 @@ type Emulator struct {
 	// scrolled-back lines keep the styling they had on screen.
 	historyCells [][]Cell
 	lastCells    [][]Cell
+	// sanitizer bounds the escape parameters before vt10x parses them.
+	sanitizer escapeSanitizer
+	// pending holds the start of a rune that a read cut in half.
+	pending []byte
 }
 
 // New creates an emulator sized in character cells.
@@ -106,29 +111,92 @@ const writeChunkBytes = 8 * 1024
 // scroll past unnoticed, so the input is fed in steps that end at a newline and
 // carry at most rows-1 of them. Splitting there never cuts an escape sequence: a
 // newline is not part of one, and a CRLF stays together.
+//
+// Write always reports len(p) bytes consumed. Bytes it cannot interpret yet - the
+// start of a rune cut in half by a read - are held for the next call.
 func (e *Emulator) Write(p []byte) (int, error) {
-	dropsHistory := bytes.Contains(p, eraseScrollback)
-	written := 0
-	for len(p) > 0 {
-		chunk := e.nextChunk(p)
-		n, err := e.term.Write(chunk)
-		written += n
-		if n > 0 {
-			p = p[n:]
-		}
-		e.trackScroll()
-		if err != nil {
-			return written, err
-		}
-		if n == 0 {
-			// No progress: stop instead of spinning on the same bytes.
-			return written, nil
-		}
-	}
+	consumed := len(p)
+	clean := e.cleanInput(p)
+	dropsHistory := bytes.Contains(clean, eraseScrollback)
+	e.feedScreens(clean)
 	if dropsHistory {
 		e.history, e.historyCells = nil, nil
 	}
-	return written, nil
+	return consumed, nil
+}
+
+// cleanInput prepares the bytes of one write for vt10x: it joins a rune held
+// from the previous write, holds a rune this one cut in half, and bounds the
+// escape parameters.
+func (e *Emulator) cleanInput(p []byte) []byte {
+	input := p
+	if len(e.pending) > 0 {
+		input = append(e.pending, p...)
+		e.pending = nil
+	}
+	if tail := incompleteRuneTail(input); tail > 0 {
+		// A read can split a rune. vt10x drops a rune it cannot decode, so
+		// hold the start and prepend it to the next write.
+		e.pending = append([]byte(nil), input[len(input)-tail:]...)
+		input = input[:len(input)-tail]
+	}
+	return e.sanitizer.sanitize(input, e.paramLimit())
+}
+
+// feedScreens feeds cleaned output one screen step at a time, so trackScroll can
+// align consecutive screens.
+func (e *Emulator) feedScreens(clean []byte) {
+	for len(clean) > 0 {
+		chunk := e.nextChunk(clean)
+		written, panicked := e.feed(chunk)
+		if panicked || written <= 0 {
+			// A panic or no progress: stop instead of spinning on the same
+			// bytes. e.feed already kept the panic from escaping.
+			return
+		}
+		clean = clean[written:]
+		e.trackScroll()
+	}
+}
+
+// incompleteRuneTail reports how many trailing bytes start a rune that is not
+// complete yet, so they can wait for the rest of it.
+func incompleteRuneTail(p []byte) int {
+	for start := len(p) - 1; start >= 0 && start >= len(p)-utf8.UTFMax; start-- {
+		if !utf8.RuneStart(p[start]) {
+			continue
+		}
+		if utf8.FullRune(p[start:]) {
+			return 0
+		}
+		return len(p) - start
+	}
+	return 0
+}
+
+// paramLimit is the largest escape parameter a screen of this size can use. The
+// floor keeps the DEC private modes, which go up to 2026, intact.
+func (e *Emulator) paramLimit() int {
+	cols, rows := e.term.Size()
+	limit := 2 * max(cols, rows)
+	if limit < minEscapeParam {
+		limit = minEscapeParam
+	}
+	return limit
+}
+
+// feed writes one chunk into vt10x and reports a recovered panic instead of
+// letting it escape. The sanitizer in front of it is meant to keep vt10x inside
+// what it can represent; this is the backstop for anything it misses, because an
+// emulator bug must not take the application down with it.
+func (e *Emulator) feed(chunk []byte) (written int, panicked bool) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			written, panicked = 0, true
+		}
+	}()
+	written, _ = e.term.Write(chunk)
+	return written, false
 }
 
 // nextChunk returns the next slice to feed: it ends at a newline and carries at

@@ -20,8 +20,16 @@ import (
 // contacted.
 func (p *sessionPanel) setConnecting(status string) {
 	p.connect.Disable()
+	p.maskPassword()
 	p.showMessage(status, widget.MediumImportance)
 	p.setStatus(status)
+}
+
+// maskPassword hides a revealed password. Fyne's reveal button does nothing on a
+// disabled entry, so one left readable could not be hidden during the session.
+func (p *sessionPanel) maskPassword() {
+	p.password.Password = true
+	p.password.Refresh()
 }
 
 // setConnected flips the session controls between the live and the idle state.
@@ -35,6 +43,7 @@ func (p *sessionPanel) setConnected(connected bool) {
 	if connected {
 		p.connect.Disable()
 		p.disconnect.Enable()
+		p.maskPassword()
 		p.password.Disable()
 		p.maximiseTerminal()
 		return

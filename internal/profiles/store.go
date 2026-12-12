@@ -119,13 +119,43 @@ func (s *Store) Load() (Document, error) {
 		Collapsed:  file.Collapsed,
 		OpenTabs:   file.OpenTabs,
 		ActiveTab:  file.ActiveTab,
-		TabLayouts: file.TabLayouts,
-		Order:      file.Order,
+		TabLayouts: cleanLayouts(file.TabLayouts),
+		Order:      cleanOrder(file.Order),
 	}
 	if document.Profiles == nil {
 		document.Profiles = []Profile{}
 	}
 	return document, nil
+}
+
+// cleanLayouts drops tab layouts the window could not rebuild. They are
+// cosmetic, so one bad entry must not make the store unreadable or block a later
+// save.
+func cleanLayouts(layouts map[string]PaneLayout) map[string]PaneLayout {
+	for id, layout := range layouts {
+		if err := layout.Validate(); err != nil {
+			delete(layouts, id)
+		}
+	}
+	if len(layouts) == 0 {
+		return nil
+	}
+	return layouts
+}
+
+// cleanOrder drops entries that are not tree node identifiers. The manual order
+// is cosmetic, so an unusable entry is ignored instead of failing the load.
+func cleanOrder(order []string) []string {
+	cleaned := order[:0]
+	for _, key := range order {
+		if validOrderKey(key) {
+			cleaned = append(cleaned, key)
+		}
+	}
+	if len(cleaned) == 0 {
+		return nil
+	}
+	return cleaned
 }
 
 // Save atomically replaces the store with profiles. The temporary file is
@@ -283,9 +313,14 @@ func validateProfiles(profiles []Profile) error {
 // node identifier, and nothing else.
 func validateOrder(order []string) error {
 	for _, key := range order {
-		if strings.TrimSpace(key) == "" || strings.ContainsAny(key, "\n\r\t") {
+		if !validOrderKey(key) {
 			return fmt.Errorf("%w: %q is not a tree node", ErrInvalidStore, key)
 		}
 	}
 	return nil
+}
+
+// validOrderKey reports whether key is a usable tree node identifier.
+func validOrderKey(key string) bool {
+	return strings.TrimSpace(key) != "" && !strings.ContainsAny(key, "\n\r\t")
 }

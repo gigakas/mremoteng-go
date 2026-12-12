@@ -41,6 +41,7 @@ var (
 	ErrInvalidHost      = errors.New("profile: host contains invalid characters")
 	ErrInvalidPort      = errors.New("profile: port must be between 1 and 65535")
 	ErrInvalidUsername  = errors.New("profile: username contains invalid characters")
+	ErrInvalidDomain    = errors.New("profiles: invalid domain")
 	ErrInvalidFolder    = errors.New("profile: folder path is invalid")
 	ErrInvalidDrives    = errors.New("profile: a shared drive must be name:path without commas")
 	ErrInvalidGateway   = errors.New("profile: invalid RD Gateway settings")
@@ -56,6 +57,7 @@ const (
 	maxNameLength     = 128
 	maxHostLength     = 253
 	maxUsernameLength = 128
+	maxDomainLength   = 255
 	maxFolderLength   = 256
 	maxFolderSegment  = 64
 )
@@ -69,6 +71,8 @@ type Profile struct {
 	Host     string   `json:"host"`
 	Port     int      `json:"port"`
 	Username string   `json:"username,omitempty"`
+	// Domain is the Windows domain an RDP session logs on to.
+	Domain string `json:"domain,omitempty"`
 
 	// Folder-level inheritance. When enabled, the value resolves from the
 	// closest ancestor folder that defines it, so a team folder can hold the
@@ -201,7 +205,7 @@ func (g Gateway) Validate() error {
 func (p Profile) SameFormAs(other Profile) bool {
 	return p.ID == other.ID && p.Name == other.Name && p.Protocol == other.Protocol &&
 		p.Folder == other.Folder && p.Host == other.Host && p.Port == other.Port &&
-		p.Username == other.Username && p.InheritUsername == other.InheritUsername &&
+		p.Username == other.Username && p.Domain == other.Domain && p.InheritUsername == other.InheritUsername &&
 		p.InheritPort == other.InheritPort
 }
 
@@ -360,6 +364,9 @@ func (p Profile) Validate() error {
 	if err := validateUsername(p.Username); err != nil {
 		return err
 	}
+	if err := validateDomain(p.Domain); err != nil {
+		return err
+	}
 	return p.RDP.Validate()
 }
 
@@ -411,6 +418,15 @@ func validateUsername(username string) error {
 	}
 	if len(username) > maxUsernameLength || strings.HasPrefix(username, "-") || hasControlRunes(username) || hasSpaceRunes(username) {
 		return fmt.Errorf("%w: %q", ErrInvalidUsername, username)
+	}
+	return nil
+}
+
+// validateDomain keeps a domain to one bounded line: it reaches FreeRDP as part
+// of an argument list, where a line break would start another argument.
+func validateDomain(domain string) error {
+	if len(domain) > maxDomainLength || hasControlRunes(domain) {
+		return fmt.Errorf("%w: %q", ErrInvalidDomain, domain)
 	}
 	return nil
 }

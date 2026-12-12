@@ -2,6 +2,8 @@ module github.com/mRemoteNG/mremoteng-go
 
 go 1.25.0
 
+toolchain go1.26.5
+
 require (
 	github.com/BurntSushi/xgb v0.0.0-20210121224620-deaf085860bc
 	github.com/hinshun/vt10x v0.0.0-20220301184237-5011da428d02

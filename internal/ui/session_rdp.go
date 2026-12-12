@@ -42,7 +42,7 @@ type rdpProber func(rdpclient.Target, rdpclient.Options) (string, error)
 
 func (p *sessionPanel) rdpTarget() rdpclient.Target {
 	resolved := p.screen.resolve(p.profile)
-	return rdpclient.Target{Host: resolved.Host, Port: resolved.Port, Username: resolved.Username}
+	return rdpclient.Target{Host: resolved.Host, Port: resolved.Port, Username: resolved.Username, Domain: resolved.Domain}
 }
 
 func (p *sessionPanel) connectRDP() {
@@ -62,9 +62,19 @@ func (p *sessionPanel) connectRDP() {
 			options.ParentWindowID = area.ID()
 		}
 	}
+	attempt := p.beginAttempt()
 	go func() {
 		session, err := p.screen.launchRDP(target, options)
-		runOnUI(func() { p.applyConnectRDPWithArea(session, area, embedErr, err) })
+		runOnUI(func() {
+			if p.stale(attempt) {
+				if err != nil {
+					session = nil
+				}
+				discard(session, area)
+				return
+			}
+			p.applyConnectRDPWithArea(session, area, embedErr, err)
+		})
 	}()
 }
 

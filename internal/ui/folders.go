@@ -206,10 +206,12 @@ func (s *screen) deleteFolder(folder string) {
 			s.closeSessionTab(profile.ID)
 		}
 	}
+	removed := s.ws.connectionsWithin(folder)
 	if err := s.ws.deleteFolder(folder); err != nil {
 		s.setProblem("Could not delete folder: " + err.Error())
 		return
 	}
+	s.forgetSecrets(removed...)
 	s.resetEditor()
 	s.refreshTree()
 	s.setStatus("Folder " + folder + " deleted.")

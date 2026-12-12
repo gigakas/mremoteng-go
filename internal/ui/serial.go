@@ -47,9 +47,16 @@ func (p *sessionPanel) connectSerial() {
 		return
 	}
 	p.setConnecting("Opening " + config.Description() + " ...")
+	attempt := p.beginAttempt()
 	go func() {
 		session, err := p.screen.openSerial(config)
 		runOnUI(func() {
+			if p.stale(attempt) {
+				if err == nil {
+					discard(session, nil)
+				}
+				return
+			}
 			if err != nil {
 				p.setConnected(false)
 				p.setProblem("Serial port failed: " + err.Error())
@@ -152,7 +159,8 @@ func (p *sessionPanel) saveSerialOptions(options profiles.SerialOptions) error {
 	}
 	updated, known := p.screen.profileByID(p.profile.ID)
 	if !known {
-		updated = p.profile
+		p.profile.Serial = options // temporary connection: this tab only
+		return nil
 	}
 	updated.Serial = options
 	if err := updated.Validate(); err != nil {

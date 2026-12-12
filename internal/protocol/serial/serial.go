@@ -133,7 +133,11 @@ func Open(config Config) (*Conn, error) {
 	normalized := config.Normalized()
 	// O_NOCTTY: opening a serial port must not become the controlling terminal, or
 	// closing it would signal the application.
-	file, err := os.OpenFile(normalized.Device, os.O_RDWR|unix.O_NOCTTY, 0)
+	// O_NONBLOCK: the descriptor joins the runtime poller instead of staying in
+	// blocking mode, so Close interrupts a pending Read rather than leaving it in
+	// the kernel to collect the bytes of a later session. It also keeps open(2)
+	// from waiting for carrier on a modem line.
+	file, err := os.OpenFile(normalized.Device, os.O_RDWR|unix.O_NOCTTY|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, fmt.Errorf("serial: open %s: %w", normalized.Device, err)
 	}
@@ -142,11 +146,28 @@ func Open(config Config) (*Conn, error) {
 		_ = file.Close()
 		return nil, err
 	}
-	if err := unix.IoctlSetTermios(int(file.Fd()), unix.TCSETS, settings); err != nil {
+	if err := configure(file, settings); err != nil {
 		_ = file.Close()
 		return nil, fmt.Errorf("serial: configure %s: %w", normalized.Device, err)
 	}
 	return &Conn{file: file, device: normalized.Device}, nil
+}
+
+// configure applies the line settings to an open port. The ioctl runs through
+// SyscallConn().Control because os.File.Fd() puts the descriptor back in blocking
+// mode, and a blocking Read is what Close cannot interrupt.
+func configure(file *os.File, settings *unix.Termios) error {
+	raw, err := file.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var ioctlErr error
+	if err := raw.Control(func(fd uintptr) {
+		ioctlErr = unix.IoctlSetTermios(int(fd), unix.TCSETS, settings)
+	}); err != nil {
+		return err
+	}
+	return ioctlErr
 }
 
 // Device is the port this connection opened.

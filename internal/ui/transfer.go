@@ -76,19 +76,44 @@ func (s *screen) showImportPreview(path string, preview transfer.Preview) {
 		widget.NewLabel(summary),
 	)
 	var popup *modal
-	merge := widget.NewButton("Merge", func() {
-		popup.Hide()
+	hide := func() { popup.Hide() }
+	merge, replace := s.importActions(preview, hide)
+	buttons := container.NewHBox(layout.NewSpacer(), widget.NewButton("Cancel", hide))
+	if replace != nil {
+		buttons.Add(replace)
+	}
+	buttons.Add(merge)
+	content.Add(buttons)
+	popup = s.showModal(content, fyne.NewSize(520, 190))
+}
+
+// importActions builds the buttons a preview offers. Replace deletes every
+// current connection, so it is withheld when the file would leave nothing in
+// their place.
+func (s *screen) importActions(preview transfer.Preview, hide func()) (merge, replace *widget.Button) {
+	merge = widget.NewButton("Merge", func() {
+		hide()
 		s.applyImport(preview, false)
 	})
 	merge.Importance = widget.HighImportance
-	replace := widget.NewButton("Replace", func() {
-		popup.Hide()
-		s.applyImport(preview, true)
+	if len(preview.Profiles) == 0 {
+		return merge, nil
+	}
+	replace = widget.NewButton("Replace", func() {
+		hide()
+		s.confirmReplaceImport(preview)
 	})
 	replace.Importance = widget.DangerImportance
-	buttons := container.NewHBox(layout.NewSpacer(), widget.NewButton("Cancel", func() { popup.Hide() }), replace, merge)
-	content.Add(buttons)
-	popup = s.showModal(content, fyne.NewSize(520, 190))
+	return merge, replace
+}
+
+// confirmReplaceImport asks before the import deletes the current connections.
+// The prompt names both counts, because replacing is the only import mode that
+// removes data.
+func (s *screen) confirmReplaceImport(preview transfer.Preview) {
+	message := fmt.Sprintf("Replace all %d existing connection(s) with the %d from this file? "+
+		"Removed connections and folders cannot be restored.", len(s.ws.profiles), len(preview.Profiles))
+	s.confirm("Replace all connections?", message, func() { s.applyImport(preview, true) }, nil)
 }
 
 // importSummary describes what the import would do.
@@ -99,7 +124,7 @@ func importSummary(preview transfer.Preview, duplicates int) string {
 		fmt.Fprintf(&builder, " %d already exist and will be skipped when merging.", duplicates)
 	}
 	if preview.Unsupported > 0 {
-		fmt.Fprintf(&builder, " %d row(s) skipped: only SSH and RDP are supported.", preview.Unsupported)
+		fmt.Fprintf(&builder, " %d row(s) skipped: unsupported protocol or invalid values.", preview.Unsupported)
 	}
 	if preview.Dropped > 0 {
 		fmt.Fprintf(&builder, " %d password(s) were dropped: saved passwords are never imported.", preview.Dropped)
@@ -128,14 +153,23 @@ func (s *screen) duplicateCount(preview transfer.Preview) int {
 
 // applyImport merges or replaces the store with the imported connections.
 func (s *screen) applyImport(preview transfer.Preview, replace bool) {
+	if replace && len(preview.Profiles) == 0 {
+		s.setProblem("Import replace refused: the file contains no connections to replace the existing ones.")
+		return
+	}
 	if !s.requireWritable("Importing") {
 		return
+	}
+	var removed []string
+	if replace {
+		removed = s.ws.connectionIDs()
 	}
 	added, skipped, err := s.ws.importInto(preview.Profiles, preview.Folders, replace)
 	if err != nil {
 		s.setProblem("Could not save the imported connections: " + err.Error())
 		return
 	}
+	s.forgetSecrets(removed...)
 	s.refreshTree()
 	s.tree.OpenAllBranches()
 	mode := "merged"
@@ -161,55 +195,132 @@ func unionFolders(existing []string, incoming []string) []string {
 	return result
 }
 
-// requestExport writes the current connections as XML.
+// requestExportXML writes the current connections as XML.
 func (s *screen) requestExportXML() {
-	s.saveExport(".xml", func(password string) ([]byte, error) {
-		if password == "" {
-			return transfer.WriteXML(s.ws.profiles, s.ws.folders, "")
-		}
-		return transfer.WriteXML(s.ws.profiles, s.ws.folders, password)
-	})
+	s.requestExport(".xml", true)
 }
 
 // requestExportCSV writes the current connections as CSV.
 func (s *screen) requestExportCSV() {
-	s.saveExport(".csv", func(string) ([]byte, error) {
-		return transfer.WriteCSV(s.ws.profiles, s.ws.folders)
+	s.requestExport(".csv", false)
+}
+
+// requestExport asks for a folder and a file name and, for XML, an optional
+// password. Fyne's save dialog is deliberately not used: it opens the chosen
+// target with truncation before its callback runs, so a cancelled password
+// prompt or a failed build left an existing export at zero bytes.
+func (s *screen) requestExport(extension string, secret bool) {
+	if !s.requireWritable("Exporting") {
+		return
+	}
+	picker := dialog.NewFolderOpen(func(dir fyne.ListableURI, err error) {
+		if err != nil || dir == nil {
+			return
+		}
+		s.askExportName(dir.Path(), extension, secret)
+	}, s.win)
+	picker.SetOnClosed(s.modalGuard())
+	picker.Show()
+}
+
+// askExportName asks for the file name and, for XML, the password. Nothing is
+// written until the document has been built in memory.
+func (s *screen) askExportName(dir, extension string, secret bool) {
+	entry := widget.NewEntry()
+	entry.SetText("mremoteng-connections" + extension)
+	s.showTextDialog("Export connections", "Export", entry, func() {
+		path, err := exportPath(dir, entry.Text, extension)
+		if err != nil {
+			s.setProblem("Export failed: " + err.Error())
+			return
+		}
+		if secret {
+			s.showSecretDialog("Password for the export (optional)", "Export", func(password string) {
+				s.finishExport(path, extension, password)
+			})
+			return
+		}
+		s.finishExport(path, extension, "")
 	})
 }
 
-// saveExport asks for the destination and writes the export.
-func (s *screen) saveExport(extension string, build func(password string) ([]byte, error)) {
-	saver := dialog.NewFileSave(func(writer fyne.URIWriteCloser, err error) {
-		if err != nil || writer == nil {
-			return
-		}
-		path := writer.URI().Path()
-		if closeErr := writer.Close(); closeErr != nil {
-			s.setProblem("Could not prepare the export file: " + closeErr.Error())
-			return
-		}
-		write := func(password string) {
-			data, buildErr := build(password)
-			if buildErr != nil {
-				s.setProblem("Export failed: " + buildErr.Error())
-				return
-			}
-			if writeErr := os.WriteFile(path, data, 0o600); writeErr != nil {
-				s.setProblem("Could not write the export: " + writeErr.Error())
-				return
-			}
-			s.setStatus("Exported " + fmt.Sprintf("%d connection(s) to %s.", len(s.ws.profiles), filepath.Base(path)))
-		}
-		if extension == ".xml" {
-			s.showSecretDialog("Password for the export (optional)", "Export", write)
-			return
-		}
-		write("")
-	}, s.win)
-	saver.SetFileName("mremoteng-connections" + extension)
-	saver.SetOnClosed(s.modalGuard())
-	saver.Show()
+// finishExport builds the document and then writes it, so a build failure never
+// touches the destination.
+func (s *screen) finishExport(path, extension, password string) {
+	err := exportConnections(path, func() ([]byte, error) {
+		return s.buildExport(extension, password)
+	})
+	if err != nil {
+		s.setProblem("Export failed: " + err.Error())
+		return
+	}
+	s.setStatus("Exported " + fmt.Sprintf("%d connection(s) to %s.", len(s.ws.profiles), filepath.Base(path)))
+}
+
+// buildExport renders the connections in the requested format.
+func (s *screen) buildExport(extension, password string) ([]byte, error) {
+	if extension == ".csv" {
+		return transfer.WriteCSV(s.ws.profiles, s.ws.folders, s.ws.defaults...)
+	}
+	return transfer.WriteXML(s.ws.profiles, s.ws.folders, password, s.ws.defaults...)
+}
+
+// exportPath joins a folder and a typed file name, adding the extension when it
+// is missing. The folder picker already chose the directory, so a name with a
+// path separator is refused rather than silently escaping it.
+func exportPath(dir, raw, extension string) (string, error) {
+	name := strings.TrimSpace(raw)
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
+		return "", errors.New("the file name cannot be empty or contain a path separator")
+	}
+	if !strings.HasSuffix(strings.ToLower(name), extension) {
+		name += extension
+	}
+	return filepath.Join(dir, name), nil
+}
+
+// exportConnections builds the export first and then writes it atomically: an
+// existing file is replaced only once the new bytes are complete, so a cancel
+// or a failure never leaves a truncated export behind.
+func exportConnections(path string, build func() ([]byte, error)) error {
+	data, err := build()
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(path, data, 0o600)
+}
+
+// writeFileAtomic writes data to a temporary file in the destination directory
+// and renames it over path. A rename within one directory is atomic, so readers
+// see either the old file or the complete new one.
+func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
+	dir := filepath.Dir(path)
+	temp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tempName := temp.Name()
+	discard := func() {
+		_ = temp.Close()
+		_ = os.Remove(tempName)
+	}
+	if _, err := temp.Write(data); err != nil {
+		discard()
+		return err
+	}
+	if err := temp.Chmod(mode); err != nil {
+		discard()
+		return err
+	}
+	if err := temp.Close(); err != nil {
+		_ = os.Remove(tempName)
+		return err
+	}
+	if err := os.Rename(tempName, path); err != nil {
+		_ = os.Remove(tempName)
+		return err
+	}
+	return nil
 }
 
 // showSecretDialog asks for a password in a compact popup.

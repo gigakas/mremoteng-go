@@ -87,7 +87,10 @@ func (p *sessionPanel) saveRDPOptions(options profiles.RDPOptions) error {
 	// old copy back would silently undo that edit.
 	updated, known := p.screen.profileByID(p.profile.ID)
 	if !known {
-		updated = p.profile
+		// A temporary (quick connect) or removed connection: the choice applies
+		// to this tab only and must not write it into the store.
+		p.profile.RDP = options
+		return nil
 	}
 	updated.RDP = options
 	if err := updated.Validate(); err != nil {

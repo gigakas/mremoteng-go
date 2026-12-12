@@ -27,7 +27,8 @@ type Target struct {
 
 // Options controls one connection attempt. Nothing here is persisted.
 type Options struct {
-	// Password is used for password authentication; empty means no password.
+	// Password is used for password and keyboard-interactive authentication.
+	// It is never tried as a key-file passphrase.
 	Password string
 	// KeyPaths overrides the default ~/.ssh key files.
 	KeyPaths []string
@@ -36,7 +37,13 @@ type Options struct {
 	// AcceptAnyHostKey skips verification. Only set it after the user has
 	// explicitly approved the fingerprint of an unknown host.
 	AcceptAnyHostKey bool
-	// Timeout bounds the whole attempt; zero selects ten seconds.
+	// TrustedFingerprint is a SHA-256 host key fingerprint in the form
+	// ssh.FingerprintSHA256 returns. A host that is unknown to known_hosts is
+	// accepted only when its key matches exactly; a known_hosts entry for a
+	// different key still fails.
+	TrustedFingerprint string
+	// Timeout bounds the whole attempt, including the handshake and
+	// authentication; zero selects ten seconds.
 	Timeout time.Duration
 }
 
@@ -186,13 +193,10 @@ func connect(target Target, options Options) (*cryptossh.Client, Result, error) 
 	if timeout <= 0 {
 		timeout = defaultTimeout
 	}
-	methods, authNames, cleanup, err := authMethods(options)
-	if err != nil {
-		return nil, Result{}, err
-	}
-	defer cleanup()
-	if len(methods) == 0 {
-		return nil, Result{}, ErrNoAuthMethod
+	auth := buildAuth(options)
+	defer auth.cleanup()
+	if len(auth.methods) == 0 {
+		return nil, Result{}, noAuthError(auth.skipped)
 	}
 	verify, hostKeyVerified, err := hostKeyVerification(options)
 	if err != nil {
@@ -203,7 +207,7 @@ func connect(target Target, options Options) (*cryptossh.Client, Result, error) 
 	var fingerprint string
 	config := &cryptossh.ClientConfig{
 		User: target.Username,
-		Auth: methods,
+		Auth: auth.methods,
 		HostKeyCallback: func(hostname string, remote net.Addr, key cryptossh.PublicKey) error {
 			// Capture first so unknown-host errors can report the fingerprint.
 			fingerprint = cryptossh.FingerprintSHA256(key)
@@ -222,21 +226,45 @@ func connect(target Target, options Options) (*cryptossh.Client, Result, error) 
 		if errors.As(err, &unknown) {
 			return nil, Result{}, err
 		}
-		return nil, Result{}, fmt.Errorf("ssh: connect to %s: %w", address, err)
+		return nil, Result{}, authFailure(address, err, auth.skipped)
 	}
 	go keepAlive(client)
 	return client, Result{
 		ServerVersion:   string(client.ServerVersion()),
 		Fingerprint:     fingerprint,
 		HostKeyVerified: hostKeyVerified,
-		AuthMethods:     authNames,
+		AuthMethods:     auth.names,
 	}, nil
 }
 
+// noAuthError reports ErrNoAuthMethod together with the key files that were
+// skipped while building the authentication methods.
+func noAuthError(skipped []string) error {
+	if len(skipped) == 0 {
+		return ErrNoAuthMethod
+	}
+	return fmt.Errorf("%w (skipped key files: %s)", ErrNoAuthMethod, strings.Join(skipped, ", "))
+}
+
+// authFailure wraps a failed attempt and names key files that could not be
+// loaded, so a passphrase-protected key is not skipped silently.
+func authFailure(address string, err error, skipped []string) error {
+	if len(skipped) == 0 {
+		return fmt.Errorf("ssh: connect to %s: %w", address, err)
+	}
+	return fmt.Errorf("ssh: connect to %s: %w (skipped key files: %s)", address, err, strings.Join(skipped, ", "))
+}
+
 func dial(address string, config *cryptossh.ClientConfig) (*cryptossh.Client, error) {
+	// One budget covers the TCP dial and the SSH handshake with authentication.
+	deadline := time.Now().Add(config.Timeout)
 	conn, err := net.DialTimeout("tcp", address, config.Timeout)
 	if err != nil {
 		return nil, err
+	}
+	if err := conn.SetDeadline(deadline); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("ssh: set handshake deadline: %w", err)
 	}
 	if trace.enabled() {
 		conn = newTracedConn(conn)
@@ -246,18 +274,26 @@ func dial(address string, config *cryptossh.ClientConfig) (*cryptossh.Client, er
 		_ = conn.Close()
 		return nil, err
 	}
+	// The deadline bounded the handshake and authentication; clearing it keeps
+	// an established session alive after the attempt timeout has expired.
+	if err := conn.SetDeadline(time.Time{}); err != nil {
+		_ = clientConn.Close()
+		return nil, fmt.Errorf("ssh: clear handshake deadline: %w", err)
+	}
 	return cryptossh.NewClient(clientConn, channels, requests), nil
 }
 
 // hostKeyVerification returns the host-key callback and whether a successful
-// connection is verified against known_hosts. A nil callback means the caller
-// explicitly accepted any key; without that flag a missing known_hosts file
-// makes every host unknown, so the callback reports an UnknownHostKeyError
-// instead of silently trusting it.
+// connection is verified. A nil callback means the caller explicitly accepted
+// any key; without that flag a missing known_hosts file makes every host
+// unknown, so the callback reports an UnknownHostKeyError instead of silently
+// trusting it. A trusted fingerprint is a pin: it accepts an unknown host only
+// when the key matches exactly and never overrides a known_hosts entry.
 func hostKeyVerification(options Options) (cryptossh.HostKeyCallback, bool, error) {
 	if options.AcceptAnyHostKey {
 		return nil, false, nil
 	}
+	trusted := strings.TrimSpace(options.TrustedFingerprint)
 	files := options.KnownHostsFiles
 	if len(files) == 0 {
 		home, err := os.UserHomeDir()
@@ -275,12 +311,8 @@ func hostKeyVerification(options Options) (cryptossh.HostKeyCallback, bool, erro
 	if len(existing) == 0 {
 		missing := strings.Join(files, ", ")
 		return func(hostname string, _ net.Addr, key cryptossh.PublicKey) error {
-			return &UnknownHostKeyError{
-				HostPort:    hostname,
-				Fingerprint: cryptossh.FingerprintSHA256(key),
-				KnownHosts:  missing,
-			}
-		}, false, nil
+			return acceptUnknownHost(hostname, key, missing, trusted)
+		}, trusted != "", nil
 	}
 	verify, err := knownhosts.New(existing...)
 	if err != nil {
@@ -294,29 +326,66 @@ func hostKeyVerification(options Options) (cryptossh.HostKeyCallback, bool, erro
 		}
 		var keyErr *knownhosts.KeyError
 		if errors.As(err, &keyErr) && len(keyErr.Want) == 0 {
-			return &UnknownHostKeyError{HostPort: hostname, Fingerprint: cryptossh.FingerprintSHA256(key), KnownHosts: path}
+			return acceptUnknownHost(hostname, key, path, trusted)
 		}
 		return fmt.Errorf("ssh: host key verification for %s failed: %w", hostname, err)
 	}, true, nil
 }
 
-// authMethods collects agent, key-file and password authentication in the order
-// users expect: agent and keys first, password last as a fallback.
-func authMethods(options Options) ([]cryptossh.AuthMethod, []string, func(), error) {
-	var methods []cryptossh.AuthMethod
-	var names []string
-	cleanup := func() {}
+// acceptUnknownHost rejects a host that is absent from known_hosts unless its
+// key matches the fingerprint the user approved.
+func acceptUnknownHost(hostname string, key cryptossh.PublicKey, knownHosts, trusted string) error {
+	fingerprint := cryptossh.FingerprintSHA256(key)
+	if trusted != "" && fingerprint == trusted {
+		return nil
+	}
+	return &UnknownHostKeyError{HostPort: hostname, Fingerprint: fingerprint, KnownHosts: knownHosts}
+}
 
+// authSetup holds the methods one attempt may offer and the key files that were
+// skipped while collecting them.
+type authSetup struct {
+	methods []cryptossh.AuthMethod
+	names   []string
+	skipped []string
+	cleanup func()
+}
+
+// buildAuth collects agent, key-file and password authentication. All signers
+// share one publickey method because x/crypto/ssh tries each method name only
+// once, so separate methods would stop at the first rejected key.
+func buildAuth(options Options) authSetup {
+	signers, names, skipped, cleanup := keySigners(options)
+	setup := authSetup{names: names, skipped: skipped, cleanup: cleanup}
+	if len(signers) > 0 {
+		setup.methods = append(setup.methods, cryptossh.PublicKeysCallback(func() ([]cryptossh.Signer, error) {
+			return signers, nil
+		}))
+	}
+	if options.Password != "" {
+		setup.methods = append(setup.methods,
+			cryptossh.KeyboardInteractive(keyboardInteractiveChallenge(options.Password)),
+			cryptossh.Password(options.Password),
+		)
+		setup.names = append(setup.names, "keyboard-interactive", "password")
+	}
+	return setup
+}
+
+// keySigners loads agent and key-file signers. A key file that exists but
+// cannot be decoded is recorded in skipped instead of silently disappearing;
+// the configured password is never used as a passphrase.
+func keySigners(options Options) (signers []cryptossh.Signer, names, skipped []string, cleanup func()) {
+	cleanup = func() {}
 	if socket := os.Getenv("SSH_AUTH_SOCK"); socket != "" {
-		conn, err := net.Dial("unix", socket)
-		if err == nil {
-			agentClient := agent.NewClient(conn)
-			methods = append(methods, cryptossh.PublicKeysCallback(agentClient.Signers))
-			names = append(names, "agent")
+		if conn, err := net.Dial("unix", socket); err == nil {
 			cleanup = func() { _ = conn.Close() }
+			if agentSigners, err := agent.NewClient(conn).Signers(); err == nil && len(agentSigners) > 0 {
+				signers = append(signers, agentSigners...)
+				names = append(names, "agent")
+			}
 		}
 	}
-
 	for _, path := range keyPaths(options) {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -324,17 +393,35 @@ func authMethods(options Options) ([]cryptossh.AuthMethod, []string, func(), err
 		}
 		signer, err := cryptossh.ParsePrivateKey(data)
 		if err != nil {
+			skipped = append(skipped, skippedKey(path, err))
 			continue
 		}
-		methods = append(methods, cryptossh.PublicKeys(signer))
+		signers = append(signers, signer)
 		names = append(names, filepath.Base(path))
 	}
+	return signers, names, skipped, cleanup
+}
 
-	if options.Password != "" {
-		methods = append(methods, cryptossh.Password(options.Password))
-		names = append(names, "password")
+// skippedKey names a key file that exists but cannot be used and why, so a
+// passphrase-protected key reaches the user instead of being dropped silently.
+func skippedKey(path string, err error) string {
+	var passphrase *cryptossh.PassphraseMissingError
+	if errors.As(err, &passphrase) {
+		return filepath.Base(path) + " (passphrase-protected)"
 	}
-	return methods, names, cleanup, nil
+	return filepath.Base(path) + " (unreadable)"
+}
+
+// keyboardInteractiveChallenge answers exactly one hidden prompt with the
+// configured password. Other shapes (no prompt, visible input, multi-factor)
+// are left unanswered so the password is not sent where it is not expected.
+func keyboardInteractiveChallenge(password string) cryptossh.KeyboardInteractiveChallenge {
+	return func(_, _ string, questions []string, echos []bool) ([]string, error) {
+		if len(questions) != 1 || len(echos) != 1 || echos[0] {
+			return nil, nil
+		}
+		return []string{password}, nil
+	}
 }
 
 func keyPaths(options Options) []string {

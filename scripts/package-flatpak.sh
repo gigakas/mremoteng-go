@@ -14,7 +14,14 @@ cd "$(git rev-parse --show-toplevel)"
 
 version=$(cat VERSION 2>/dev/null || echo devel)
 arch=$(uname -m)
-tarball="dist/mremoteng-go-${version}-linux-${arch}.tar.gz"
+# release.sh names the tarball after the Go architecture (amd64), not after
+# uname -m (x86_64), so the two must not be used interchangeably.
+case "$arch" in
+    x86_64) goarch=amd64 ;;
+    aarch64) goarch=arm64 ;;
+    *) goarch=$arch ;;
+esac
+tarball="dist/mremoteng-go-${version}-linux-${goarch}.tar.gz"
 build_dir="packaging/flatpak/build"
 manifest="packaging/flatpak/org.mremoteng.go.yml"
 repo_dir="${FLATPAK_REPO:-dist/flatpak-repo}"

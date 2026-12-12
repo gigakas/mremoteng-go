@@ -31,12 +31,23 @@ func NewAEAD() *AEAD { return &AEAD{keyDerivationIterations: pbkdf2Iterations} }
 
 // NewAEADWithIterations returns a provider configured from connection-file
 // metadata. mRemoteNG persists this value as the KdfIterations root attribute.
+// The value is untrusted input: an excessive count would stall an import for
+// hours, so anything above MaxKDFIterations is rejected.
 func NewAEADWithIterations(iterations int) (*AEAD, error) {
 	if iterations < pbkdf2Iterations {
 		return nil, ErrInvalidIterations
 	}
+	if iterations > MaxKDFIterations {
+		return nil, ErrIterationsTooHigh
+	}
 	return &AEAD{keyDerivationIterations: iterations}, nil
 }
+
+// MaxKDFIterations bounds the iteration count accepted from a connection file.
+// It comfortably covers every C# value (the corpus tops out at 5000) while
+// keeping an import well under a second instead of letting a hostile file hang
+// the process.
+const MaxKDFIterations = 1_000_000
 
 const (
 	aeadSaltBytes  = 16 // SaltBitSize  = 128
