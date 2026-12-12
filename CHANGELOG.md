@@ -9,6 +9,16 @@
 - Add a whole-project audit of the Linux preview
   - `auditory/linux-project-20261212-claude-code.md`
   - _2026-12-12 18:50:07 UTC — claude-code_
+- Fix three data-loss defects in remote delete, file copies and the vault
+
+  Remote delete no longer follows symlinks. Uploads and downloads fill a temporary file and rename it over the destination, so a failed or cancelled copy keeps the previous file. Creating a vault is refused when a credential file already exists.
+
+  - `internal/protocol/ssh/files.go`
+  - `internal/protocol/ssh/replace.go`
+  - `internal/protocol/ssh/replace_test.go`
+  - `internal/vault/vault.go`
+  - `internal/vault/vault_test.go`
+  - _2026-12-12 18:53:15 UTC — claude-code_
 
 ## 2026-12-04
 

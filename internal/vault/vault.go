@@ -32,6 +32,9 @@ const (
 // ErrWrongPassword means decryption failed: a wrong password or a tampered file.
 var ErrWrongPassword = errors.New("vault: wrong master password or damaged file")
 
+// ErrExists means Create found a credential file, which it must not replace.
+var ErrExists = errors.New("vault: a credential file already exists; unlock it instead")
+
 // ErrLocked means the vault has no key in memory.
 var ErrLocked = errors.New("vault: locked")
 
@@ -62,10 +65,16 @@ func DefaultPath() (string, error) {
 	return filepath.Join(dir, "mremoteng-go", "secrets.json"), nil
 }
 
-// Create initialises a new empty vault protected by password.
+// Create initialises a new empty vault protected by password. It refuses a path
+// that is already taken: replacing a vault would discard every stored secret.
 func Create(path, password string) (*Vault, error) {
 	if len(password) < 8 {
 		return nil, errors.New("vault: the master password needs at least 8 characters")
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return nil, ErrExists
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("vault: check %s: %w", path, err)
 	}
 	vault := &Vault{path: path, data: map[string]string{}}
 	if err := vault.derive(password, randomBytes(16)); err != nil {

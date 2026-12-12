@@ -84,7 +84,7 @@ func (r *RemoteFiles) WorkingDir() (string, error) {
 	return dir, nil
 }
 
-// Upload copies localPath to remotePath, creating or truncating a file target and
+// Upload copies localPath to remotePath, creating or replacing a file target and
 // recreating a directory tree when localPath is a directory. Progress covers
 // every byte moved, so a tree reports one running total.
 func (r *RemoteFiles) Upload(ctx context.Context, localPath, remotePath string, progress TransferProgress) error {
@@ -100,7 +100,7 @@ func (r *RemoteFiles) Upload(ctx context.Context, localPath, remotePath string, 
 	return err
 }
 
-// Download copies remotePath to localPath, creating or truncating a file target
+// Download copies remotePath to localPath, creating or replacing a file target
 // and recreating a directory tree when remotePath is a directory.
 func (r *RemoteFiles) Download(ctx context.Context, remotePath, localPath string, progress TransferProgress) error {
 	info, err := r.sftp.Stat(remotePath)
@@ -148,7 +148,9 @@ func renameRemote(client *sftp.Client, from, to string) error {
 
 // removeAll is the testable core of RemoveAll.
 func removeAll(client *sftp.Client, target string) error {
-	info, err := client.Stat(target)
+	// Lstat, never Stat: following a link would delete the contents of the
+	// directory it points to, which was not selected.
+	info, err := client.Lstat(target)
 	if err != nil {
 		return fmt.Errorf("transfer: stat %s: %w", target, err)
 	}
@@ -233,10 +235,11 @@ func uploadFile(ctx context.Context, client *sftp.Client, localPath, remotePath 
 		return fmt.Errorf("transfer: stat %s: %w", localPath, err)
 	}
 
-	destination, err := client.Create(remotePath)
+	destination, target, err := createRemotePart(client, remotePath)
 	if err != nil {
 		return fmt.Errorf("transfer: create %s: %w", remotePath, err)
 	}
+	part := destination.Name()
 
 	// ReadFromWithConcurrency (not io.Copy or ReadFrom) is required: ReadFrom
 	// only goes concurrent when the reader exposes its size, which the progress
@@ -247,10 +250,13 @@ func uploadFile(ctx context.Context, client *sftp.Client, localPath, remotePath 
 	}
 	if _, err := destination.ReadFromWithConcurrency(reader, transferConcurrency()); err != nil {
 		_ = destination.Close()
-		return fmt.Errorf("transfer: write %s: %w%s", remotePath, err, partialNote(client.Remove(remotePath)))
+		return fmt.Errorf("transfer: write %s: %w%s", remotePath, err, partialNote(part, client.Remove(part)))
 	}
 	if err := destination.Close(); err != nil {
-		return fmt.Errorf("transfer: close %s: %w%s", remotePath, err, partialNote(client.Remove(remotePath)))
+		return fmt.Errorf("transfer: close %s: %w%s", remotePath, err, partialNote(part, client.Remove(part)))
+	}
+	if err := commitRemote(client, part, target); err != nil {
+		return fmt.Errorf("transfer: replace %s: %w%s", remotePath, err, partialNote(part, client.Remove(part)))
 	}
 	return nil
 }
@@ -270,10 +276,11 @@ func downloadFile(ctx context.Context, client *sftp.Client, remotePath, localPat
 		return fmt.Errorf("transfer: stat %s: %w", remotePath, err)
 	}
 
-	destination, err := os.Create(localPath)
+	destination, target, err := createLocalPart(localPath)
 	if err != nil {
 		return fmt.Errorf("transfer: create %s: %w", localPath, err)
 	}
+	part := destination.Name()
 
 	// WriteTo (not io.Copy) lets pkg/sftp pipeline concurrent read requests.
 	writer := io.Writer(cancelableWriter{ctx: ctx, writer: destination, limit: limiterFrom(ctx)})
@@ -282,10 +289,13 @@ func downloadFile(ctx context.Context, client *sftp.Client, remotePath, localPat
 	}
 	if _, err := source.WriteTo(writer); err != nil {
 		_ = destination.Close()
-		return fmt.Errorf("transfer: write %s: %w%s", localPath, err, partialNote(os.Remove(localPath)))
+		return fmt.Errorf("transfer: write %s: %w%s", localPath, err, partialNote(part, os.Remove(part)))
 	}
 	if err := destination.Close(); err != nil {
-		return fmt.Errorf("transfer: close %s: %w%s", localPath, err, partialNote(os.Remove(localPath)))
+		return fmt.Errorf("transfer: close %s: %w%s", localPath, err, partialNote(part, os.Remove(part)))
+	}
+	if err := os.Rename(part, target); err != nil {
+		return fmt.Errorf("transfer: replace %s: %w%s", localPath, err, partialNote(part, os.Remove(part)))
 	}
 	return nil
 }
@@ -495,13 +505,13 @@ func (c cancelableWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// partialNote tells the user what became of the incomplete file after a failed
-// copy: it is removed, so a half-written file is never mistaken for a good one.
-func partialNote(removeErr error) string {
+// partialNote tells the user what became of the incomplete copy after a failure:
+// it is removed, so a half-written file is never mistaken for a good one.
+func partialNote(part string, removeErr error) string {
 	if removeErr == nil || errors.Is(removeErr, os.ErrNotExist) {
 		return " (incomplete file removed)"
 	}
-	return " (could not remove the incomplete file: " + removeErr.Error() + ")"
+	return " (could not remove the incomplete file " + part + ": " + removeErr.Error() + ")"
 }
 
 // defaultConcurrency is how many 32 KB requests one transfer keeps in flight.
