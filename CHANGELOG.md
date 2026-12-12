@@ -4,6 +4,12 @@
 <!-- Source: fragments in changelog.d/*.md -->
 <!-- Regenerate: make changelog  (or: go run ./cmd/changelog compile) -->
 
+## 2026-12-12
+
+- Add a whole-project audit of the Linux preview
+  - `auditory/linux-project-20261212-claude-code.md`
+  - _2026-12-12 18:50:07 UTC — claude-code_
+
 ## 2026-12-04
 
 - Add "New connection inside" to folder context menu so a connection can be created with its folder prefilled.
