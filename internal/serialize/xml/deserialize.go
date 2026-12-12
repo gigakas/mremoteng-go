@@ -66,15 +66,9 @@ type nodeWrapper struct {
 // Deserialize parses versions 2.6, 2.7 and 2.8 and reconstructs the ordered
 // connection/container tree.
 func Deserialize(data []byte, options Options) (*Document, error) {
-	if len(strings.TrimSpace(string(data))) == 0 {
-		return nil, ErrEmptyDocument
-	}
-	var envelope rootEnvelope
-	if err := stdxml.Unmarshal(data, &envelope); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrMalformedXML, err)
-	}
-	if envelope.XMLName.Local != "Connections" {
-		return nil, fmt.Errorf("%w: root element %q", ErrMalformedXML, envelope.XMLName.Local)
+	envelope, err := unmarshalEnvelope(data)
+	if err != nil {
+		return nil, err
 	}
 
 	attrs := makeAttributes(envelope.Attrs)
@@ -86,28 +80,13 @@ func Deserialize(data []byte, options Options) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	provider, err := security.NewAEADWithIterations(metadata.KDFIterations)
+	provider, password, err := openDocumentCipher(metadata, options.Password)
 	if err != nil {
-		return nil, fmt.Errorf("xml: KdfIterations: %w", err)
+		return nil, err
 	}
-	password := options.Password
-	if len(password) == 0 {
-		password = []byte(defaultPassword)
-	}
-	protected := compactCiphertext(metadata.Protected)
-	if protected == "" {
-		return nil, fmt.Errorf("%w: missing Protected attribute", ErrAuthentication)
-	}
-	if _, err := provider.Decrypt(protected, password); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrAuthentication, err)
-	}
-
-	nodes := envelope.Nodes
-	if metadata.FullFileEncryption {
-		nodes, err = decryptWrappedNodes(provider, envelope.Text, password)
-		if err != nil {
-			return nil, err
-		}
+	nodes, err := documentNodes(envelope, metadata, provider, password)
+	if err != nil {
+		return nil, err
 	}
 
 	decoder := nodeDecoder{version: version, provider: provider, password: password}
@@ -116,6 +95,51 @@ func Deserialize(data []byte, options Options) (*Document, error) {
 		return nil, err
 	}
 	return &Document{Root: root, Metadata: metadata}, nil
+}
+
+// unmarshalEnvelope rejects empty documents and non-Connections roots.
+func unmarshalEnvelope(data []byte) (rootEnvelope, error) {
+	if len(strings.TrimSpace(string(data))) == 0 {
+		return rootEnvelope{}, ErrEmptyDocument
+	}
+	var envelope rootEnvelope
+	if err := stdxml.Unmarshal(data, &envelope); err != nil {
+		return rootEnvelope{}, fmt.Errorf("%w: %v", ErrMalformedXML, err)
+	}
+	if envelope.XMLName.Local != "Connections" {
+		return rootEnvelope{}, fmt.Errorf("%w: root element %q", ErrMalformedXML, envelope.XMLName.Local)
+	}
+	return envelope, nil
+}
+
+// openDocumentCipher validates the Protected attribute against the document
+// password and returns the derived AEAD provider together with the password
+// actually in use.
+func openDocumentCipher(metadata Metadata, password []byte) (*security.AEAD, []byte, error) {
+	provider, err := security.NewAEADWithIterations(metadata.KDFIterations)
+	if err != nil {
+		return nil, nil, fmt.Errorf("xml: KdfIterations: %w", err)
+	}
+	if len(password) == 0 {
+		password = []byte(defaultPassword)
+	}
+	protected := compactCiphertext(metadata.Protected)
+	if protected == "" {
+		return nil, nil, fmt.Errorf("%w: missing Protected attribute", ErrAuthentication)
+	}
+	if _, err := provider.Decrypt(protected, password); err != nil {
+		return nil, nil, fmt.Errorf("%w: %v", ErrAuthentication, err)
+	}
+	return provider, password, nil
+}
+
+// documentNodes returns the envelope's node elements, decrypting the full-file
+// payload first when the document uses full-file encryption.
+func documentNodes(envelope rootEnvelope, metadata Metadata, provider *security.AEAD, password []byte) ([]nodeElement, error) {
+	if !metadata.FullFileEncryption {
+		return envelope.Nodes, nil
+	}
+	return decryptWrappedNodes(provider, envelope.Text, password)
 }
 
 // buildTree creates the root container and decodes every top-level node under it.
