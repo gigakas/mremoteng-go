@@ -59,6 +59,8 @@ type sessionPanel struct {
 	message *widget.Label
 	term    *termWidget
 	shell   shellSession
+	// input writes to shell or stream off the UI thread.
+	input *inputQueue
 
 	rdp     rdpSession
 	stream  streamSession
@@ -373,9 +375,11 @@ func (p *sessionPanel) dialShell(target sshclient.Target, options sshclient.Opti
 
 func (p *sessionPanel) startSession(shell shellSession, result sshclient.Result) {
 	p.shell = shell
-	p.term = newTermWidget(80, 24, func(data []byte) { _ = shell.Input(data) }, func(cols, rows int) {
+	// Input and resize errors mean the session ended; the read pump reports that.
+	input := p.startInput(func(data []byte) { _ = shell.Input(data) }, func(cols, rows int) {
 		_ = shell.Resize(sshclient.TermSize{Cols: cols, Rows: rows})
 	})
+	p.term = newTermWidget(80, 24, p.queueInput(input), input.sendSize)
 	p.wireTerminal(p.term)
 	p.installTerminal()
 	// Take the keyboard on the first layout pass; the tab selection also
@@ -389,7 +393,7 @@ func (p *sessionPanel) startSession(shell shellSession, result sshclient.Result)
 	}
 	p.setStatus(fmt.Sprintf("Connected: %s (%s). Click the terminal and type to use it.",
 		strings.TrimSpace(result.ServerVersion), verification))
-	go p.readOutput(shell)
+	go p.readOutput(shell, input.done)
 }
 
 // maximiseTerminal hides the Config panel while a session is active so the
@@ -401,8 +405,8 @@ func (p *sessionPanel) maximiseTerminal() {
 	}
 }
 
-func (p *sessionPanel) readOutput(shell shellSession) {
-	pumpBytes(shell.Output(), p.applyOutput, func() {
+func (p *sessionPanel) readOutput(shell shellSession, stop <-chan struct{}) {
+	pumpBytes(shell.Output(), stop, p.applyOutput, func() {
 		// An earlier session can report its end after the next one started.
 		if p.shell == shell {
 			p.sessionClosed()
@@ -426,7 +430,10 @@ func (p *sessionPanel) clearTerminal() {
 }
 
 func (p *sessionPanel) sessionClosed() {
-	p.shell = nil
+	if p.shell != nil {
+		p.endTransport(p.shell)
+		p.shell = nil
+	}
 	if p.term != nil {
 		p.clearTerminal()
 	}
@@ -442,7 +449,7 @@ func (p *sessionPanel) shutdown() {
 	p.cancelAttempts()
 	p.closeWebView()
 	if p.shell != nil {
-		_ = p.shell.Close()
+		p.endTransport(p.shell)
 		p.shell = nil
 	}
 	if p.rdp != nil {
@@ -455,7 +462,7 @@ func (p *sessionPanel) shutdown() {
 		p.vnc = nil
 	}
 	if p.stream != nil {
-		_ = p.stream.Close()
+		p.endTransport(p.stream)
 		p.stream = nil
 	}
 	p.releaseEmbedded()
@@ -514,7 +521,7 @@ func (p *sessionPanel) disconnectShell() {
 	if p.stream != nil {
 		session := p.stream
 		p.stream = nil
-		_ = session.Close()
+		p.endTransport(session)
 		p.clearTerminal()
 		p.setConnected(false)
 		p.setStatus("Session closed.")
@@ -537,9 +544,6 @@ func (p *sessionPanel) disconnectShell() {
 		p.setConnected(false)
 		p.setStatus("RDP session closed.")
 		return
-	}
-	if p.shell != nil {
-		_ = p.shell.Close()
 	}
 	p.clearTerminal()
 	p.sessionClosed()

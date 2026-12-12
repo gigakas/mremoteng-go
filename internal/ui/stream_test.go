@@ -35,6 +35,7 @@ func TestSessionPanel_TelnetConnect_ShowsTerminalAndSendsInput(t *testing.T) {
 	}
 	panel.term.TypedRune('a')
 	panel.term.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEnter})
+	flushInput(t, panel)
 	if string(stream.written) != "a\r" {
 		t.Errorf("written = %q, want the typed input", stream.written)
 	}
@@ -143,7 +144,7 @@ func (b *burstReader) Read(p []byte) (int, error) {
 func TestPumpBytes_BurstBeforeTheUIRuns_IsDeliveredOnceInOrder(t *testing.T) {
 	var deliveries []string
 	closed := 0
-	pumpBytes(&burstReader{chunks: []string{"one ", "two ", "three"}},
+	pumpBytes(&burstReader{chunks: []string{"one ", "two ", "three"}}, nil,
 		func(data []byte) { deliveries = append(deliveries, string(data)) },
 		func() { closed++ })
 	// Nothing ran yet: the test queue stands in for a UI that has not drawn.
@@ -164,10 +165,10 @@ func TestPumpBytes_BurstBeforeTheUIRuns_IsDeliveredOnceInOrder(t *testing.T) {
 func TestPumpBytes_OutputAfterADelivery_StartsANewOne(t *testing.T) {
 	var deliveries []string
 	reader := &burstReader{chunks: []string{"a"}}
-	pumpBytes(reader, func(data []byte) { deliveries = append(deliveries, string(data)) }, func() {})
+	pumpBytes(reader, nil, func(data []byte) { deliveries = append(deliveries, string(data)) }, func() {})
 	drainUI()
 	reader.chunks = []string{"b"}
-	pumpBytes(reader, func(data []byte) { deliveries = append(deliveries, string(data)) }, func() {})
+	pumpBytes(reader, nil, func(data []byte) { deliveries = append(deliveries, string(data)) }, func() {})
 	drainUI()
 
 	if strings.Join(deliveries, "|") != "a|b" {

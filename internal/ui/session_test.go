@@ -49,6 +49,7 @@ func TestSessionPanel_Connect_ShowsTerminalAndForwardsInput(t *testing.T) {
 		t.Errorf("status = %q, want a connected notice", s.status.Text)
 	}
 	panel.term.TypedRune('x')
+	flushInput(t, panel)
 	if string(shell.input) != "x" {
 		t.Errorf("shell input = %q, want %q", shell.input, "x")
 	}
@@ -153,6 +154,7 @@ func TestSessionPanel_ControlButtons_SendCtrlSequences(t *testing.T) {
 	panel.startSession(shell, sshclient.Result{ServerVersion: "SSH-2.0-test"})
 	panel.sendControl(0x03)
 	panel.sendControl(0x04)
+	flushInput(t, panel)
 	if string(shell.input) != "\x03\x04" {
 		t.Errorf("shell input = %q, want Ctrl-C then Ctrl-D", shell.input)
 	}
@@ -190,6 +192,7 @@ func TestSessionPanel_Connect_FocusesTerminalForTyping(t *testing.T) {
 		t.Fatal("terminal not installed")
 	}
 	panel.term.TypedRune('x')
+	flushInput(t, panel)
 	if string(stream.written) != "x" {
 		t.Errorf("typed input = %q, want it forwarded", stream.written)
 	}

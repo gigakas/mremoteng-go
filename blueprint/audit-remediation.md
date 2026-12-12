@@ -19,6 +19,9 @@ parallel agents. Base: `8fa01ee` (findings 1-3 already fixed).
 | R9 Terminal and serial | opencode-6 | rest-of-project audit items | done |
 | R10 Verification and packaging | opencode-7 | rest-of-project audit items | done |
 | R11 Single instance | claude-code | store lock | done |
+| R12 Terminal traffic | claude-code subagent | input off the UI thread, bounded output | done |
+| R13 Flatpak | opencode | SSH agent socket, FreeRDP documented | done |
+| R14 Long functions | opencode-2 | finding 19 | done |
 | A1-A3 Audits | claude-code subagents | UI, data core, the rest | done |
 
 ## Open
@@ -33,10 +36,12 @@ Needs a decision (parity with the C# application):
 
 Not assigned:
 
-- Terminal input is written on the UI thread.
-- Terminal output backlog is unbounded.
-- The Flatpak does not provide FreeRDP or the SSH agent socket.
-- Vault iteration count (needs a migration) and finding 19 (refactoring).
+- A flood of terminal output stays usable but not smooth: `trackScroll` in
+  `internal/terminal` snapshots the screen every few lines.
+- The Flatpak still does not provide FreeRDP, so RDP is unavailable in that
+  bundle (documented in `packaging/flatpak/README.md`); the SSH agent socket is
+  now exported with `--socket=ssh-auth`.
+- Vault iteration count (needs a migration).
 - Performance notes of the original audit (screen snapshots, VNC buffers).
 
 For the user:

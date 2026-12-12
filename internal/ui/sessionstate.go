@@ -69,6 +69,11 @@ func (p *sessionPanel) installSlot(content fyne.CanvasObject) {
 	p.slot.Refresh()
 }
 
+// maxPendingOutput bounds the output read but not yet drawn. It is also the
+// most one UI turn parses, which is what keeps the window responsive under a
+// flood: the emulator costs on the order of a microsecond per byte.
+const maxPendingOutput = 32 * 1024
+
 // pumpBytes copies r into apply until it ends, then calls closed once.
 //
 // Both callbacks run on the Fyne goroutine: the readers run off the UI thread.
@@ -76,39 +81,87 @@ func (p *sessionPanel) installSlot(content fyne.CanvasObject) {
 // a burst of reads between two frames reaches apply as one write and costs one
 // repaint instead of one per read. Order is kept, and closed is queued after
 // the last delivery.
-func pumpBytes(r io.Reader, apply func([]byte), closed func()) {
-	var (
-		mu        sync.Mutex
-		pending   []byte
-		scheduled bool
-	)
-	deliver := func() {
-		mu.Lock()
-		data := pending
-		pending = nil
-		scheduled = false
-		mu.Unlock()
-		if len(data) > 0 {
-			apply(data)
-		}
-	}
-	buffer := make([]byte, 32*1024)
+//
+// Once maxPendingOutput bytes are waiting, the reader blocks until the UI takes
+// them, so the backpressure reaches the peer. Closing stop means the session was
+// ended here: what is still waiting is dropped and a blocked reader returns. A
+// nil stop never closes.
+func pumpBytes(r io.Reader, stop <-chan struct{}, apply func([]byte), closed func()) {
+	out := outputBuffer{stop: stop, apply: apply, taken: make(chan struct{}, 1)}
+	buffer := make([]byte, maxPendingOutput)
 	for {
 		n, err := r.Read(buffer)
-		if n > 0 {
-			// The read buffer is reused across iterations, so it is copied.
-			mu.Lock()
-			pending = append(pending, buffer[:n]...)
-			queue := !scheduled
-			scheduled = true
-			mu.Unlock()
-			if queue {
-				runOnUI(deliver)
-			}
+		if n > 0 && !out.add(buffer[:n]) {
+			err = io.ErrClosedPipe
 		}
 		if err != nil {
 			runOnUI(closed)
 			return
 		}
+	}
+}
+
+// outputBuffer holds what a session's reader has read and the UI has not taken.
+type outputBuffer struct {
+	stop  <-chan struct{}
+	apply func([]byte)
+	// taken wakes a reader waiting for room.
+	taken chan struct{}
+
+	mu        sync.Mutex
+	pending   []byte
+	scheduled bool
+}
+
+// add appends a copy of data, waiting for room first. It reports false when the
+// session was ended.
+func (o *outputBuffer) add(data []byte) bool {
+	for {
+		if o.stopped() {
+			return false
+		}
+		o.mu.Lock()
+		if len(o.pending) == 0 || len(o.pending)+len(data) <= maxPendingOutput {
+			break
+		}
+		o.mu.Unlock()
+		select {
+		case <-o.taken:
+		case <-o.stop:
+		}
+	}
+	o.pending = append(o.pending, data...)
+	queue := !o.scheduled
+	o.scheduled = true
+	o.mu.Unlock()
+	if queue {
+		runOnUI(o.deliver)
+	}
+	return true
+}
+
+// deliver hands the waiting output to apply. It runs on the UI goroutine.
+func (o *outputBuffer) deliver() {
+	o.mu.Lock()
+	data := o.pending
+	o.pending = nil
+	o.scheduled = false
+	o.mu.Unlock()
+	select {
+	case o.taken <- struct{}{}:
+	default:
+	}
+	// A terminal opened since must not receive an ended session's output.
+	if len(data) > 0 && !o.stopped() {
+		o.apply(data)
+	}
+}
+
+func (o *outputBuffer) stopped() bool {
+	select {
+	case <-o.stop:
+		return true
+	default:
+		return false
 	}
 }

@@ -125,6 +125,21 @@ func (r gateReader) Read([]byte) (int, error) {
 	return 0, io.EOF
 }
 
+// flushInput waits until the panel's writer has sent everything queued, which
+// also makes what the fake session recorded safe to read.
+func flushInput(t *testing.T, panel *sessionPanel) {
+	t.Helper()
+	q := panel.input
+	sent := func() bool {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		return len(q.ops) == 0 && q.size == 0
+	}
+	if !waitFor(t, sent) {
+		t.Fatal("the queued input was not written")
+	}
+}
+
 type fakeClipboard struct{ content string }
 
 type fakeRDPSession struct {

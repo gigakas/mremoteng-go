@@ -199,6 +199,44 @@
 
   - `VERSION`
   - _2026-12-12 19:30:39 UTC — claude-code_
+- Fix the Flatpak SSH agent grant and document the missing FreeRDP
+
+  The Flatpak granted the SSH agent with --filesystem=xdg-run/ssh-auth, a path the agent socket does not occupy; the proper finish arg is --socket=ssh-auth, which Flatpak documents for flatpak run(1) and which exports SSH_AUTH_SOCK into the sandbox. FreeRDP cannot be added honestly: the bundle needs xfreerdp3, the org.gnome.Platform runtime does not ship it, and a module requires pinned upstream source data (archive URL plus published sha256, or a git URL with tag and commit) that the repository does not carry and that cannot be verified offline. The manifest therefore states the limitation instead of a guessed source, scripts/package-flatpak.sh warns at build time when no freerdp module is present, and the new packaging/flatpak/README.md records that RDP is unavailable there, which permissions already exist, and exactly what a module would need plus how to verify it. README, the L12 backlog entry and the audit-remediation list now say the same.
+
+  - `README.md`
+  - `blueprint/audit-remediation.md`
+  - `blueprint/backlog.md`
+  - `packaging/flatpak/org.mremoteng.go.yml`
+  - `packaging/flatpak/README.md`
+  - `scripts/package-flatpak.sh`
+  - _2026-12-12 19:35:12 UTC — opencode_
+- Split the inheritance field copy and XML deserializer into focused helpers
+
+  Pure refactoring of the two remaining functions in scope longer than 50 lines, with no behaviour change. InheritanceFlags.apply in internal/connection/inheritance.go keeps its exact field-by-field flag loop but delegates to applyAppearance, applyConnection, applyProtocol, applyRDPSession, applyRDGateway, applyDisplay, applyRedirection, applyMisc and applyVNC, grouped by the sections of the flag and value structs. The helpers stay non-reflective and take pointers, because passing the 700-byte ConnectionValues and the flag set by value at every call measured about 25 percent slower per Effective (benchmark unchanged at roughly 400 ns with zero allocations). The assignment set and order are identical to the previous code, verified against HEAD. Deserialize in internal/serialize/xml/deserialize.go now delegates envelope parsing and root validation to unmarshalEnvelope, Protected-attribute authentication to openDocumentCipher, and full-file payload handling to documentNodes; error values and wrapping text are unchanged, so XML attribute handling, version support and C# field parity are untouched. Existing characterization tests (the per-flag reflection test and the deserializer error-path tests) cover both functions; no tests needed to be added.
+
+  - `internal/connection/inheritance.go`
+  - `internal/serialize/xml/deserialize.go`
+  - _2026-12-12 19:35:24 UTC — opencode-2_
+- Keep stalled input and output floods from freezing terminal sessions
+
+  SSH, Telnet, RAW, rlogin and serial input and SSH resizes are written by a per-session goroutine in order, with queued input bounded at 1 MiB (an idle session accepts a paste of any size). Session transports close without blocking the window for more than 200 ms. Terminal output waiting to be drawn is bounded at 32 KiB, after which the reader blocks.
+
+  - `internal/ui/backpressure_test.go`
+  - `internal/ui/helpers_test.go`
+  - `internal/ui/inputqueue.go`
+  - `internal/ui/session.go`
+  - `internal/ui/session_test.go`
+  - `internal/ui/sessionstate.go`
+  - `internal/ui/stream.go`
+  - `internal/ui/stream_test.go`
+  - `internal/ui/terminal_test.go`
+  - _2026-12-12 19:44:38 UTC — claude-code-2_
+- Update the remediation plan after the terminal, Flatpak and refactoring units
+
+  Marks R12-R14 done and lists what stays open.
+
+  - `blueprint/audit-remediation.md`
+  - _2026-12-12 19:45:04 UTC — claude-code_
 
 ## 2026-12-04
 
