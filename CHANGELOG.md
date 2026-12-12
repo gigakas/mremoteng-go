@@ -255,6 +255,12 @@
   - `internal/ui/vault_admin_test.go`
   - `README.md`
   - _2026-12-12 20:11:26 UTC — claude-code_
+- Bump version to 0.6.17-linux-preview
+
+  Release with the vault upkeep actions.
+
+  - `VERSION`
+  - _2026-12-12 20:21:50 UTC — claude-code_
 
 ## 2026-12-04
 
