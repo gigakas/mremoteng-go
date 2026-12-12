@@ -237,6 +237,12 @@
 
   - `blueprint/audit-remediation.md`
   - _2026-12-12 19:45:04 UTC — claude-code_
+- Bump version to 0.6.16-linux-preview
+
+  Release with the terminal, Flatpak and refactoring changes.
+
+  - `VERSION`
+  - _2026-12-12 19:59:56 UTC — claude-code_
 
 ## 2026-12-04
 
