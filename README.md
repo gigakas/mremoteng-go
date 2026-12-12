@@ -249,7 +249,13 @@ and depends on FreeRDP, GTK 3 and WebKit2GTK 4.1.
 ```
 
 Both scripts explain the missing tool instead of failing silently; the Flatpak
-manifest uses a local source, so nothing is downloaded during the build.
+manifest uses a local source, so nothing is downloaded during the build. The
+Flatpak exports the SSH agent socket, which agent authentication uses, but it
+does not provide FreeRDP: RDP sessions need `xfreerdp3`, which the GNOME runtime
+does not ship. RDP works in the `.deb`, the rpm and the tarball, which use the
+FreeRDP installed on the system; see
+[`packaging/flatpak/README.md`](packaging/flatpak/README.md) for what a FreeRDP
+module would require.
 
 ### Tarball or per-user install
 
@@ -436,7 +442,9 @@ make changelog        # regenerate CHANGELOG.md from changelog.d/
   preview.
 - **Packaging**: the `.deb` is built in CI for `amd64` only; rpm and Flatpak
   scripts need their builders (`rpmbuild`, `flatpak-builder`) and the GNOME 47
-  runtime installed on the machine that runs them.
+  runtime installed on the machine that runs them. The Flatpak has no FreeRDP,
+  so RDP is unavailable there; SSH agent authentication is exported through
+  `--socket=ssh-auth`.
 
 ## Manual usability
 

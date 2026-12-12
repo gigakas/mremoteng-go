@@ -4,22 +4,32 @@
 # build needs `scripts/release.sh` to have run first; there is no network download here.
 # The helper is a separate binary because it links GTK and WebKit, which the application
 # itself deliberately does not.
+#
+# Known limit: this manifest does not provide FreeRDP, so RDP is unavailable in the
+# bundle. The GNOME runtime has no xfreerdp3 and adding one needs a pinned upstream
+# FreeRDP source (URL plus published sha256, or git tag/commit) that this repository
+# does not carry; see packaging/flatpak/README.md for exactly what is missing.
+# SSH/VNC/Telnet/HTTP work, and the SSH agent socket is exported with --socket=ssh-auth.
 app-id: org.mremoteng.go
 runtime: org.gnome.Platform
 runtime-version: '47'
 sdk: org.gnome.Sdk
 command: mremoteng
 finish-args:
-  # Sessions: network for SSH/RDP/VNC/Telnet/HTTP, X11 for the embedded RDP window.
+  # Sessions: network for SSH/VNC/Telnet/HTTP, X11 for the embedded RDP window.
   - --share=network
   - --socket=x11
   - --socket=wayland
   # The profile store and the Fyne preferences live in the user's config directory.
   - --filesystem=xdg-config/mremoteng-go:create
-  # SSH agent and known_hosts for key authentication and host-key checks.
-  - --filesystem=xdg-run/ssh-auth:ro
+  # The SSH agent socket. It lives at an arbitrary host path ($XDG_RUNTIME_DIR or
+  # /tmp), so --filesystem cannot reach it; ssh-auth mounts the agent socket and
+  # sets SSH_AUTH_SOCK inside the sandbox.
+  - --socket=ssh-auth
+  # known_hosts and key files. Read-only: an unknown host key is approved per
+  # session in the UI and never written back to the host's known_hosts.
   - --filesystem=~/.ssh:ro
-  # FreeRDP and the WebKit helper are desktop integrations.
+  # The WebKit helper is a desktop integration.
   - --talk-name=org.freedesktop.portal.Desktop
 modules:
   - name: mremoteng-go
