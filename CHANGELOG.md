@@ -193,6 +193,12 @@
 
   - `blueprint/audit-remediation.md`
   - _2026-12-12 19:30:34 UTC — claude-code_
+- Bump version to 0.6.15-linux-preview
+
+  Release with the single-instance lock.
+
+  - `VERSION`
+  - _2026-12-12 19:30:39 UTC — claude-code_
 
 ## 2026-12-04
 
