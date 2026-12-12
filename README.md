@@ -122,6 +122,9 @@ status bar has already replaced is still there.
   remote host on the right, each pane listing a directory with folder and file
   icons, a name filter, sortable headers, upload/download with progress, rename,
   delete and new folder.
+- **Vault upkeep** (Credentials): change the master password and keep the stored
+  secrets, or reset a vault whose password is lost. A reset needs the word
+  `RESET` and renames the old file to `secrets.json.old-<date>`.
 - **Credentials, typed or stored**: a session uses the password you type for that
   attempt, or the secret in the vault when the field is empty. Nothing is written
   to the profile. Pressing Enter in the password field starts the connection.

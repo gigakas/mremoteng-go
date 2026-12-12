@@ -68,8 +68,8 @@ func DefaultPath() (string, error) {
 // Create initialises a new empty vault protected by password. It refuses a path
 // that is already taken: replacing a vault would discard every stored secret.
 func Create(path, password string) (*Vault, error) {
-	if len(password) < 8 {
-		return nil, errors.New("vault: the master password needs at least 8 characters")
+	if err := checkPassword(password); err != nil {
+		return nil, err
 	}
 	if _, err := os.Lstat(path); err == nil {
 		return nil, ErrExists
