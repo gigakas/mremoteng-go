@@ -17,6 +17,7 @@ func (s *screen) tabSelected(item *container.TabItem) {
 		if s.openTabs[id] != item {
 			continue
 		}
+		s.highlightTabConnection(id)
 		for _, panel := range s.tabPanels(id) {
 			if panel.term != nil {
 				// The terminal of the selected tab owns the keyboard.
@@ -26,6 +27,23 @@ func (s *screen) tabSelected(item *container.TabItem) {
 		}
 	}
 	s.rememberSessions()
+}
+
+// highlightTabConnection selects, in the connection tree, the connection a session
+// tab belongs to, so the tree always shows which entry the visible tab is. A
+// quick-connect tab is not in the tree and changes nothing, and neither does a
+// Config panel with unsaved edits: switching tabs must not discard them.
+func (s *screen) highlightTabConnection(id string) {
+	if s.index == nil || s.selected == id {
+		return
+	}
+	uid := connectionUID(id)
+	profile, listed := s.index.profiles[uid]
+	if !listed || s.isDirty() {
+		return
+	}
+	s.focusConnection(profile)
+	s.populate(profile)
 }
 
 func (s *screen) tabClosed(item *container.TabItem) {
@@ -68,7 +86,7 @@ func (s *screen) openSessionTab(profile profiles.Profile) {
 		return
 	}
 	panel := s.newSessionPanel(profile)
-	tab := container.NewTabItem(profile.Name, newRootPane(panel).view)
+	tab := s.newSessionTabItem(profile.Name, newRootPane(panel).view)
 	s.openTabs[profile.ID] = tab
 	s.panels[profile.ID] = panel
 	s.tabs.Append(tab)

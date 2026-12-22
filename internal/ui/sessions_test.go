@@ -184,3 +184,20 @@ func TestStartSession_InAHiddenTab_StartsPaused(t *testing.T) {
 		t.Error("a terminal created in a hidden tab starts drawing")
 	}
 }
+
+func TestScreen_SelectTab_HighlightsItsConnectionInTree(t *testing.T) {
+	store, saved := storeWithProfiles(t, "First", "Second")
+	s := newTestScreen(t, store)
+	s.openSessionTab(saved[0])
+	s.openSessionTab(saved[1])
+	s.focusConnection(saved[1])
+
+	s.tabs.Select(s.openTabs[saved[0].ID])
+
+	if s.selected != saved[0].ID {
+		t.Errorf("selected connection = %q, want the tab's %q", s.selected, saved[0].ID)
+	}
+	if s.selectedUID != connectionUID(saved[0].ID) {
+		t.Errorf("selected tree row = %q, want the tab's connection", s.selectedUID)
+	}
+}
