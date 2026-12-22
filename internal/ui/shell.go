@@ -257,7 +257,7 @@ func (s *screen) buildTree() {
 }
 
 func (s *screen) buildTabs() {
-	s.welcome = container.NewTabItem(welcomeTabTitle, welcomeContent())
+	s.welcome = container.NewTabItemWithIcon(welcomeTabTitle, theme.HomeIcon(), welcomeContent())
 	s.tabs = container.NewDocTabs(s.welcome)
 	s.tabs.OnClosed = s.tabClosed
 	s.tabs.OnSelected = s.tabSelected
