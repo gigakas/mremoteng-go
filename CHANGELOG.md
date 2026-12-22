@@ -4,6 +4,22 @@
 <!-- Source: fragments in changelog.d/*.md -->
 <!-- Regenerate: make changelog  (or: go run ./cmd/changelog compile) -->
 
+## 2026-12-22
+
+- Give each session tab its own colour marker
+  - `internal/ui/tabcolor.go`
+  - `internal/ui/tabcolor_test.go`
+  - `internal/ui/quickconnect.go`
+  - `internal/ui/shell.go`
+  - _2026-12-22 13:42:44 UTC — claude-code_
+- Highlight a tab's connection in the tree when the tab is selected
+  - `internal/ui/shell_tabs.go`
+  - `internal/ui/sessions_test.go`
+  - _2026-12-22 13:42:44 UTC — claude-code_
+- Bump version to 0.6.14-linux-preview
+  - `VERSION`
+  - _2026-12-22 13:45:01 UTC — claude-code_
+
 ## 2026-12-04
 
 - Add "New connection inside" to folder context menu so a connection can be created with its folder prefilled.
