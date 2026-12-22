@@ -74,6 +74,7 @@ func (s *screen) refreshTree() {
 	query := strings.ToLower(strings.TrimSpace(s.filter.Text))
 	s.index = buildTreeIndex(s.ws.profiles, s.ws.folders, query, orderRanks(s.ws.order))
 	s.rows = map[string]*treeRow{}
+	s.syncPanels() // every store change ends in a tree refresh
 	s.tree.Refresh()
 	s.setCounts()
 	if s.selectedUID != "" && s.indexHas(s.selectedUID) {
@@ -256,6 +257,11 @@ func (s *screen) save() {
 		}
 		profile.ID = id
 	}
+	// The form edits only some fields; the protocol option blocks have their
+	// own dialogs and must survive a save.
+	if stored, known := s.profileByID(profile.ID); known {
+		profile.RDP, profile.Serial = stored.RDP, stored.Serial
+	}
 	if err := s.ws.putProfile(profile); err != nil {
 		s.setProblem("Could not save: " + err.Error())
 		return
@@ -301,6 +307,7 @@ func (s *screen) deleteProfile(target profiles.Profile) {
 		delete(s.panels, target.ID)
 		s.tabs.Remove(tab)
 	}
+	s.forgetSecrets(target.ID)
 	s.startNew()
 	s.refreshTree()
 	s.setStatus("Deleted " + target.Name + ".")

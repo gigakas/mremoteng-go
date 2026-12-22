@@ -73,7 +73,8 @@ func (s *screen) openRemoteFiles(target sshclient.Target, options sshclient.Opti
 						unknown.HostPort, unknown.Fingerprint),
 					func() {
 						approved := options
-						approved.AcceptAnyHostKey = true
+						// Only the key that was shown; another one asks again.
+						approved.TrustedFingerprint = unknown.Fingerprint
 						s.openRemoteFiles(target, approved, host)
 					}, nil)
 				return
@@ -110,15 +111,18 @@ type remoteBrowser struct {
 	progress *widget.ProgressBar
 	stop     *widget.Button
 	cancel   context.CancelFunc
-	logBox   *fyne.Container
-	log      []string
-	popup    *modal
-	content  fyne.CanvasObject
-	verify   *widget.Check
-	limit    *widget.Entry
-	chip     *widget.Button
-	hidden   bool
-	summary  string
+	// running is set while a copy is in progress, so a second transfer cannot
+	// start on top of the first and share its progress and cancel function.
+	running bool
+	logBox  *fyne.Container
+	log     []string
+	popup   *modal
+	content fyne.CanvasObject
+	verify  *widget.Check
+	limit   *widget.Entry
+	chip    *widget.Button
+	hidden  bool
+	summary string
 }
 
 func (b *remoteBrowser) show() {
@@ -176,12 +180,14 @@ func (b *remoteBrowser) uploadSelected() {
 		return
 	}
 	files, remoteDir, verify := b.files, b.remote.dir, b.verifyEnabled()
-	b.transferMany("Uploading", entries, func(ctx context.Context, entry fileEntry, progress sshclient.TransferProgress) error {
-		remote := sshclient.JoinRemote(remoteDir, entry.Name)
-		if err := files.Upload(ctx, entry.Path, remote, progress); err != nil {
-			return err
-		}
-		return b.verifyCopy(ctx, files, entry, entry.Path, remote, verify)
+	b.confirmOverwrite(entries, b.remote, func() {
+		b.transferMany("Uploading", entries, func(ctx context.Context, entry fileEntry, progress sshclient.TransferProgress) error {
+			remote := sshclient.JoinRemote(remoteDir, entry.Name)
+			if err := files.Upload(ctx, entry.Path, remote, progress); err != nil {
+				return err
+			}
+			return b.verifyCopy(ctx, entry, entry.Path, remote, verify, files.Verify)
+		})
 	})
 }
 
@@ -194,19 +200,27 @@ func (b *remoteBrowser) downloadSelected() {
 		return
 	}
 	files, localDir, verify := b.files, b.local.dir, b.verifyEnabled()
-	b.transferMany("Downloading", entries, func(ctx context.Context, entry fileEntry, progress sshclient.TransferProgress) error {
-		local := filepath.Join(localDir, entry.Name)
-		if err := files.Download(ctx, entry.Path, local, progress); err != nil {
-			return err
-		}
-		return b.verifyCopy(ctx, files, entry, local, entry.Path, verify)
+	b.confirmOverwrite(entries, b.local, func() {
+		b.transferMany("Downloading", entries, func(ctx context.Context, entry fileEntry, progress sshclient.TransferProgress) error {
+			local := filepath.Join(localDir, entry.Name)
+			if err := files.Download(ctx, entry.Path, local, progress); err != nil {
+				return err
+			}
+			return b.verifyCopy(ctx, entry, local, entry.Path, verify, files.VerifyDownload)
+		})
 	})
 }
 
 // transfer runs one copy off the UI thread and reports progress in the dialog
 // and the status bar. Both panes are re-listed afterwards, so the copied file
-// appears without a manual refresh.
+// appears without a manual refresh. A second transfer is refused: one progress
+// bar, one Stop button and one cancel function cannot describe two copies.
 func (b *remoteBrowser) transfer(label string, run func(context.Context, sshclient.TransferProgress) error) {
+	if b.running {
+		b.status.SetText("A transfer is already running; stop it before starting another.")
+		return
+	}
+	b.running = true
 	ctx, cancel := context.WithCancel(sshclient.WithRateLimit(context.Background(), b.rateLimit()))
 	b.cancel = cancel
 	b.startProgress(label)
@@ -223,33 +237,35 @@ func (b *remoteBrowser) transfer(label string, run func(context.Context, sshclie
 			})
 		}
 		err := run(ctx, progress)
-		runOnUI(func() {
-			b.cancel = nil
-			defer func() { b.setSummary(b.status.Text) }()
-			if errors.Is(err, context.Canceled) {
-				b.abandonProgress()
-				b.status.SetText(label + " cancelled.")
-				b.screen.setStatus(label + " cancelled.")
-				b.logf("warn", label+" cancelled")
-				b.local.refresh()
-				b.remote.refresh()
-				return
-			}
-			if err != nil {
-				b.abandonProgress()
-				b.status.SetText(label + " failed: " + err.Error())
-				b.screen.setProblem(label + " failed: " + err.Error())
-				b.logf("error", label+" failed: "+err.Error())
-				return
-			}
-			b.finishProgress()
-			b.status.SetText(label + ": done.")
-			b.screen.setStatus(label + ": done.")
-			b.logf("info", label+": done.")
-			b.local.refresh()
-			b.remote.refresh()
-		})
+		runOnUI(func() { b.finishTransfer(label, err) })
 	}()
+}
+
+// finishTransfer ends a copy on the UI thread: it clears the busy state, reports
+// the outcome and re-lists both panes whatever happened.
+func (b *remoteBrowser) finishTransfer(label string, err error) {
+	b.running = false
+	b.cancel = nil
+	defer func() { b.setSummary(b.status.Text) }()
+	switch {
+	case errors.Is(err, context.Canceled):
+		b.abandonProgress()
+		b.status.SetText(label + " cancelled.")
+		b.screen.setStatus(label + " cancelled.")
+		b.logf("warn", label+" cancelled")
+	case err != nil:
+		b.abandonProgress()
+		b.status.SetText(label + " failed: " + err.Error())
+		b.screen.setProblem(label + " failed: " + err.Error())
+		b.logf("error", label+" failed: "+err.Error())
+	default:
+		b.finishProgress()
+		b.status.SetText(label + ": done.")
+		b.screen.setStatus(label + ": done.")
+		b.logf("info", label+": done.")
+	}
+	b.local.refresh()
+	b.remote.refresh()
 }
 
 // createFolder asks for a name and makes it in the pane's current directory.
@@ -261,14 +277,19 @@ func (b *remoteBrowser) createFolder(pane *filePane, side string) {
 		if name == "" {
 			return
 		}
-		target := pane.source.Join(pane.dir, name)
+		b.createNamedFolder(pane, name, side)
+	})
+}
+
+// createNamedFolder makes the folder off the UI thread; creating a remote
+// directory can take as long as the server needs and must not freeze the window.
+func (b *remoteBrowser) createNamedFolder(pane *filePane, name, side string) {
+	target := pane.source.Join(pane.dir, name)
+	b.runFileOp(pane, func() fileOpResult {
 		if err := pane.source.Mkdir(target); err != nil {
-			b.status.SetText("Could not create the folder: " + err.Error())
-			b.screen.setProblem("Could not create " + side + " folder: " + err.Error())
-			return
+			return fileOpResult{failure: "Could not create " + side + " folder: " + err.Error()}
 		}
-		pane.refresh()
-		b.status.SetText(side + " folder created: " + target)
+		return fileOpResult{success: side + " folder created: " + target}
 	})
 }
 
@@ -292,14 +313,19 @@ func (b *remoteBrowser) renameEntry(pane *filePane, entries []fileEntry, side st
 		if next == entry.Name {
 			return
 		}
-		target := pane.source.Join(pane.dir, next)
+		b.renameEntryTo(pane, entry, next, side)
+	})
+}
+
+// renameEntryTo renames one entry off the UI thread and refreshes the pane
+// afterwards.
+func (b *remoteBrowser) renameEntryTo(pane *filePane, entry fileEntry, next, side string) {
+	target := pane.source.Join(pane.dir, next)
+	b.runFileOp(pane, func() fileOpResult {
 		if err := pane.source.Rename(entry.Path, target); err != nil {
-			b.status.SetText("Could not rename " + entry.Name + ": " + err.Error())
-			b.screen.setProblem("Could not rename " + side + " entry: " + err.Error())
-			return
+			return fileOpResult{failure: "Could not rename " + entry.Name + ": " + err.Error()}
 		}
-		pane.refresh()
-		b.status.SetText("Renamed " + entry.Name + " to " + next + ".")
+		return fileOpResult{success: "Renamed " + entry.Name + " to " + next + "."}
 	})
 }
 
@@ -316,17 +342,7 @@ func validEntryName(name string) bool {
 // deleteEntries confirms, then deletes the selected entries. A folder goes with
 // everything inside it, and the current directory is never a target.
 func (b *remoteBrowser) deleteEntries(pane *filePane, entries []fileEntry, side string) {
-	targets := make([]fileEntry, 0, len(entries))
-	folders := 0
-	for _, entry := range entries {
-		if entry.Path == pane.dir {
-			continue
-		}
-		if entry.IsDir {
-			folders++
-		}
-		targets = append(targets, entry)
-	}
+	targets, folders := deletableTargets(pane.dir, entries)
 	if len(targets) == 0 {
 		b.status.SetText("That is the directory being shown; select an entry inside it.")
 		return
@@ -337,17 +353,114 @@ func (b *remoteBrowser) deleteEntries(pane *filePane, entries []fileEntry, side 
 	}
 	b.screen.confirm("Delete "+side+" selection?",
 		fmt.Sprintf("Delete %s? This cannot be undone.", what),
-		func() {
-			for _, entry := range targets {
-				if err := pane.source.Remove(entry.Path); err != nil {
-					b.status.SetText("Could not delete " + entry.Name + ": " + err.Error())
-					b.screen.setProblem("Could not delete " + side + " entry: " + err.Error())
-					return
+		func() { b.deleteTargets(pane, targets, side) }, nil)
+}
+
+// deletableTargets drops the directory being shown, which the pane never offers
+// to delete, and counts the folders among the rest.
+func deletableTargets(dir string, entries []fileEntry) (targets []fileEntry, folders int) {
+	targets = make([]fileEntry, 0, len(entries))
+	for _, entry := range entries {
+		if entry.Path == dir {
+			continue
+		}
+		if entry.IsDir {
+			folders++
+		}
+		targets = append(targets, entry)
+	}
+	return targets, folders
+}
+
+// deleteTargets removes the targets off the UI thread, keeps going after one
+// failure and refreshes the pane even when only some deletes worked: a partial
+// delete otherwise leaves the listing showing entries that are already gone.
+func (b *remoteBrowser) deleteTargets(pane *filePane, targets []fileEntry, side string) {
+	b.runFileOp(pane, func() fileOpResult {
+		deleted := 0
+		var firstErr error
+		for _, entry := range targets {
+			if err := pane.source.Remove(entry.Path); err != nil {
+				if firstErr == nil {
+					firstErr = fmt.Errorf("%s: %w", entry.Name, err)
 				}
+				continue
 			}
+			deleted++
+		}
+		if firstErr != nil {
+			return fileOpResult{failure: fmt.Sprintf("Deleted %d of %d item(s); could not delete %v", deleted, len(targets), firstErr)}
+		}
+		return fileOpResult{success: fmt.Sprintf("Deleted %d item(s).", deleted)}
+	})
+}
+
+// fileOpResult is what one pane operation reports: either a success line or a
+// failure line for the status bar.
+type fileOpResult struct {
+	success string
+	failure string
+}
+
+// runFileOp runs one filesystem operation off the UI thread, then refreshes the
+// pane and reports the outcome. The refresh happens on both paths, because a
+// failed or partial operation leaves the listing stale just as a successful one
+// does.
+func (b *remoteBrowser) runFileOp(pane *filePane, op func() fileOpResult) {
+	go func() {
+		result := op()
+		runOnUI(func() {
 			pane.refresh()
-			b.status.SetText(fmt.Sprintf("Deleted %d item(s).", len(targets)))
-		}, nil)
+			if result.failure != "" {
+				b.status.SetText(result.failure)
+				b.screen.setProblem(result.failure)
+				return
+			}
+			b.status.SetText(result.success)
+		})
+	}()
+}
+
+// confirmOverwrite asks before a copy replaces files that already exist in the
+// destination directory. The check uses the pane's last listing, so it costs no
+// extra round trip and matches what the user sees.
+func (b *remoteBrowser) confirmOverwrite(entries []fileEntry, destination *filePane, start func()) {
+	conflicts := existingNames(entries, destination)
+	if len(conflicts) == 0 {
+		start()
+		return
+	}
+	b.screen.confirm("Overwrite existing files?", overwriteMessage(conflicts, destination.dir), start, nil)
+}
+
+// existingNames lists the selected names the destination already holds.
+func existingNames(entries []fileEntry, destination *filePane) []string {
+	if destination == nil {
+		return nil
+	}
+	present := make(map[string]bool, len(destination.all))
+	for _, entry := range destination.all {
+		present[entry.Name] = true
+	}
+	conflicts := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if present[entry.Name] {
+			conflicts = append(conflicts, entry.Name)
+		}
+	}
+	return conflicts
+}
+
+// overwriteMessage names the files that would be replaced, showing a few and
+// counting the rest so the dialog stays readable.
+func overwriteMessage(names []string, dir string) string {
+	shown, suffix := names, ""
+	if len(shown) > 3 {
+		suffix = fmt.Sprintf(" and %d more", len(shown)-3)
+		shown = shown[:3]
+	}
+	return fmt.Sprintf("%d item(s) already exist in %s and will be replaced: %s%s. Continue?",
+		len(names), dir, strings.Join(shown, ", "), suffix)
 }
 
 // startProgress shows the bar at zero for a new transfer.
@@ -600,12 +713,14 @@ func parseRateLimit(text string) int64 {
 
 // verifyCopy compares the checksums of a finished copy when requested. A server
 // without sha256sum only logs a warning; a mismatch fails the transfer.
-func (b *remoteBrowser) verifyCopy(ctx context.Context, files *sshclient.RemoteFiles, entry fileEntry, local, remote string, enabled bool) error {
+func (b *remoteBrowser) verifyCopy(ctx context.Context, entry fileEntry, local, remote string, enabled bool,
+	verify func(context.Context, string, string) (sshclient.VerifyReport, error)) error {
 	if !enabled {
 		return nil
 	}
 	stop := b.showVerifying(entry.Name)
-	report, err := files.Verify(ctx, local, remote)
+	// Which side lists the files depends on the direction of the copy.
+	report, err := verify(ctx, local, remote)
 	stop()
 	switch {
 	case errors.Is(err, sshclient.ErrVerifyUnavailable):

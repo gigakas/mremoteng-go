@@ -52,8 +52,8 @@ go test ./integration/ -run '^TestCSharpCorpus_' -count=1 -v
   title and About dialog carry version, commit and build time, so a stale window
   is visible at a glance. Do not claim a UI change is on screen without it.
 - `cmd/mremoteng` is a Fyne desktop app (`internal/ui`) over the native
-  `internal/profiles` store. It manages profiles only; SSH/RDP sessions are
-  stage L2. Building it needs cgo plus the Fyne Linux headers (`libgl1-mesa-dev`,
+  `internal/profiles` store, with sessions under `internal/protocol/*` and
+  saved passwords in `internal/vault`. Building it needs cgo plus the Fyne Linux headers (`libgl1-mesa-dev`,
   `xorg-dev`, `libxkbcommon-dev`). Build the application with `-tags x11`
   (`scripts/dev.sh` does): without it Fyne reports a Wayland context and the RDP
   session cannot be embedded. UI tests use Fyne's software driver and must

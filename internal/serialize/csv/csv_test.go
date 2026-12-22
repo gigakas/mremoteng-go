@@ -1,6 +1,8 @@
 package csv
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -186,6 +188,139 @@ func TestSerialize_SchemaValidationAndSemicolonSanitization_PreventsReflectionFa
 	}
 	if !strings.HasPrefix(strings.Split(string(data), "\n")[1], "name;id;;Connection;") {
 		t.Fatalf("semicolon was not removed:\n%s", data)
+	}
+}
+
+func TestDeserialize_UTF8BOM_KeepsCanonicalHeaderMatch(t *testing.T) {
+	root := mustRoot(t, "root-id")
+	folder := mustContainer(t, "folder-id", "Folder")
+	folder.Base().Raw.UserViaAPI = "api-user"
+	child := mustConnection(t, "child-id", "BOM Child")
+	child.Raw.Password = "bom-secret"
+	child.Raw.RedirectDiskDrivesCustom = "C,D"
+	child.Raw.RedirectPorts = true
+	child.Raw.RedirectPrinters = true
+	child.Raw.RDPVersion = connection.RDPVersion11
+	child.Inheritance.UserViaAPI = true
+	child.Inheritance.RedirectAudioCapture = true
+	if err := folder.AddChild(child); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.AddChild(folder); err != nil {
+		t.Fatal(err)
+	}
+	data, err := Serialize(root, SerializeOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := Deserialize(append([]byte("\ufeff"), data...))
+	if err != nil {
+		t.Fatalf("Deserialize(BOM) error = %v", err)
+	}
+	got := decoded.Children()[0].(*connection.ContainerInfo).Children()[0].Base()
+	if got.Raw.Name != "BOM Child" || got.Raw.Password != "bom-secret" {
+		t.Errorf("BOM shifted identity: name %q password %q", got.Raw.Name, got.Raw.Password)
+	}
+	if got.Raw.RedirectDiskDrivesCustom != "C,D" || !got.Raw.RedirectPorts || !got.Raw.RedirectPrinters {
+		t.Errorf("BOM shifted merged columns: custom %q ports %v printers %v", got.Raw.RedirectDiskDrivesCustom, got.Raw.RedirectPorts, got.Raw.RedirectPrinters)
+	}
+	if got.Raw.RDPVersion != connection.RDPVersion11 || got.Raw.UserViaAPI != "api-user" {
+		t.Errorf("BOM shifted tail columns: version %q api user %q", got.Raw.RDPVersion, got.Raw.UserViaAPI)
+	}
+	if !got.Inheritance.UserViaAPI || !got.Inheritance.RedirectAudioCapture {
+		t.Errorf("BOM shifted inheritance flags: %+v", got.Inheritance)
+	}
+}
+
+func TestDeserialize_MergedHeaderInHeaderLedPath_KeepsColumnsAligned(t *testing.T) {
+	data := []byte("Name;Id;NodeType;RedirectDiskDrivesCustomRedirectPorts;RedirectPrinters;\nNode;id;Connection;C,D;True;True;\n")
+	root, err := Deserialize(data)
+	if err != nil {
+		t.Fatalf("Deserialize() error = %v", err)
+	}
+	got := root.Children()[0].Base().Raw
+	if got.RedirectDiskDrivesCustom != "C,D" || !got.RedirectPorts || !got.RedirectPrinters {
+		t.Errorf("merged header misaligned: custom %q ports %v printers %v", got.RedirectDiskDrivesCustom, got.RedirectPorts, got.RedirectPrinters)
+	}
+}
+
+func TestDeserialize_CaseInsensitiveEnum_StoresCanonicalValue(t *testing.T) {
+	data := []byte("Name;Id;NodeType;Protocol;ConnectionFrameColor;VNCCompression;\nNode;id;Connection;ssh2;red;compnone;\n")
+	root, err := Deserialize(data)
+	if err != nil {
+		t.Fatalf("Deserialize() error = %v", err)
+	}
+	got := root.Children()[0].Base().Raw
+	if got.Protocol != connection.ProtocolSSH2 || got.ConnectionFrameColor != connection.FrameColorRed || got.VNCCompression != connection.VNCCompressionNone {
+		t.Errorf("enums were not canonicalized: protocol %q frame %q compression %q", got.Protocol, got.ConnectionFrameColor, got.VNCCompression)
+	}
+}
+
+func TestSerialize_LineBreaksInValues_DoNotSplitRows(t *testing.T) {
+	node := mustConnection(t, "id", "multi\r\nline")
+	node.Raw.Description = "first\rsecond\nthird"
+	data, err := Serialize(node, SerializeOptions{SaveFilter: &SaveFilter{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lines := strings.Split(string(data), "\n"); len(lines) != 2 {
+		t.Fatalf("line breaks split the row into %d lines:\n%s", len(lines), data)
+	}
+	decoded, err := Deserialize(data)
+	if err != nil {
+		t.Fatalf("Deserialize() error = %v", err)
+	}
+	got := decoded.Children()[0].Base().Raw
+	if got.Name != "multiline" || got.Description != "firstsecondthird" {
+		t.Errorf("sanitized values = name %q description %q", got.Name, got.Description)
+	}
+}
+
+func TestDeserialize_ExcessiveFolderDepth_ReturnsError(t *testing.T) {
+	cases := []struct {
+		depth   int
+		wantErr bool
+	}{
+		{100, false},
+		{101, true},
+	}
+	for _, c := range cases {
+		_, err := Deserialize(nestedFolderCSV(t, c.depth))
+		if c.wantErr && !errors.Is(err, ErrInvalidTree) {
+			t.Errorf("depth %d: error = %v, want ErrInvalidTree", c.depth, err)
+		}
+		if !c.wantErr && err != nil {
+			t.Errorf("depth %d: error = %v", c.depth, err)
+		}
+	}
+}
+
+func nestedFolderCSV(t *testing.T, depth int) []byte {
+	t.Helper()
+	root := mustRoot(t, "root")
+	parent := root
+	for i := 0; i < depth; i++ {
+		folder := mustContainer(t, fmt.Sprintf("folder-%d", i), fmt.Sprintf("Folder %d", i))
+		if err := parent.AddChild(folder); err != nil {
+			t.Fatal(err)
+		}
+		parent = folder
+	}
+	data, err := Serialize(root, SerializeOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestDeserialize_MissingPortColumn_UsesProtocolDefault(t *testing.T) {
+	data := []byte("Name;Id;NodeType;Protocol;\nNode;id;Connection;SSH2;\n")
+	root, err := Deserialize(data)
+	if err != nil {
+		t.Fatalf("Deserialize() error = %v", err)
+	}
+	if got := root.Children()[0].Base().Raw.Port; got != 22 {
+		t.Errorf("port = %d, want the SSH default 22", got)
 	}
 }
 

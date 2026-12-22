@@ -49,8 +49,10 @@ func (s *screen) requestVault() {
 		notice,
 		password,
 		container.NewHBox(layout.NewSpacer(), create, lock, widget.NewButton("Cancel", func() { popup.Hide() }), unlock),
+		widget.NewSeparator(),
+		s.vaultAdminRow(func() { popup.Hide() }),
 	)
-	popup = s.showModal(content, fyne.NewSize(560, 220))
+	popup = s.showModal(content, fyne.NewSize(560, 280))
 }
 
 // createVault initialises a new credential file.

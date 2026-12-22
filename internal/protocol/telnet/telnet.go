@@ -29,6 +29,20 @@ const (
 	do   = 253
 	wont = 252
 	will = 251
+	sb   = 250
+	se   = 240
+)
+
+// parserState is the negotiation state carried between Read calls, so an IAC
+// sequence may span several packets.
+type parserState uint8
+
+const (
+	stateData parserState = iota
+	stateIAC
+	stateCommand
+	stateSubnegotiation
+	stateSubnegotiationIAC
 )
 
 // Config controls one connection.
@@ -42,8 +56,10 @@ type Config struct {
 // Conn is a connected byte stream. Telnet negotiation is handled internally so
 // callers only see application data.
 type Conn struct {
-	conn net.Conn
-	mode Mode
+	conn    net.Conn
+	mode    Mode
+	state   parserState
+	command byte
 }
 
 // Dial opens the connection and completes any handshake.
@@ -81,55 +97,73 @@ func (c *Conn) rloginHandshake(config Config) error {
 }
 
 // Read returns application data, consuming Telnet negotiation in RAW-agnostic
-// mode. Non-Telnet modes read straight from the socket.
+// mode. Non-Telnet modes read straight from the socket. The parser state is
+// kept on the connection so sequences split across packets are still handled.
 func (c *Conn) Read(buffer []byte) (int, error) {
 	if c.mode != ModeTelnet {
 		return c.conn.Read(buffer)
 	}
-	written := 0
-	for written == 0 {
+	if len(buffer) == 0 {
+		return 0, nil
+	}
+	for {
 		chunk := make([]byte, len(buffer))
 		n, err := c.conn.Read(chunk)
-		if n == 0 {
-			if err != nil {
-				return 0, err
-			}
-			continue
-		}
-		for i := 0; i < n; i++ {
-			if chunk[i] != iac {
-				if written < len(buffer) {
-					buffer[written] = chunk[i]
-					written++
-				}
-				continue
-			}
-			// Negotiation or escaped 0xFF.
-			if i+1 >= n {
-				break
-			}
-			command := chunk[i+1]
-			switch command {
-			case iac:
-				if written < len(buffer) {
-					buffer[written] = iac
-					written++
-				}
-				i++
-			case will, wont, do, dont:
-				if i+2 < n {
-					c.refuse(command, chunk[i+2])
-					i += 2
-				}
-			default:
-				i++
-			}
+		written := 0
+		if n > 0 {
+			written = c.parse(chunk[:n], buffer)
 		}
 		if written > 0 || err != nil {
 			return written, err
 		}
 	}
-	return written, nil
+}
+
+// parse feeds a chunk through the negotiation state machine and returns the
+// number of application bytes copied into buffer.
+func (c *Conn) parse(chunk, buffer []byte) int {
+	written := 0
+	for _, value := range chunk {
+		switch c.state {
+		case stateData:
+			if value == iac {
+				c.state = stateIAC
+			} else if written < len(buffer) {
+				buffer[written] = value
+				written++
+			}
+		case stateIAC:
+			switch value {
+			case iac: // escaped 0xFF is application data
+				if written < len(buffer) {
+					buffer[written] = iac
+					written++
+				}
+				c.state = stateData
+			case will, wont, do, dont:
+				c.command = value
+				c.state = stateCommand
+			case sb:
+				c.state = stateSubnegotiation
+			default:
+				c.state = stateData
+			}
+		case stateCommand:
+			c.refuse(c.command, value)
+			c.state = stateData
+		case stateSubnegotiation:
+			if value == iac {
+				c.state = stateSubnegotiationIAC
+			}
+		case stateSubnegotiationIAC:
+			if value == se {
+				c.state = stateData
+			} else {
+				c.state = stateSubnegotiation
+			}
+		}
+	}
+	return written
 }
 
 // refuse declines every option, which is enough for line-oriented servers.

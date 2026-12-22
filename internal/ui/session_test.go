@@ -49,6 +49,7 @@ func TestSessionPanel_Connect_ShowsTerminalAndForwardsInput(t *testing.T) {
 		t.Errorf("status = %q, want a connected notice", s.status.Text)
 	}
 	panel.term.TypedRune('x')
+	flushInput(t, panel)
 	if string(shell.input) != "x" {
 		t.Errorf("shell input = %q, want %q", shell.input, "x")
 	}
@@ -70,7 +71,7 @@ func TestSessionPanel_ConnectUnknownHost_RetriesAfterTrust(t *testing.T) {
 	var trusted bool
 	s.openShell = func(_ sshclient.Target, options sshclient.Options, _ sshclient.TermSize) (shellSession, sshclient.Result, error) {
 		calls++
-		if !options.AcceptAnyHostKey {
+		if options.AcceptAnyHostKey || options.TrustedFingerprint != "SHA256:xyz" {
 			return nil, sshclient.Result{}, &sshclient.UnknownHostKeyError{HostPort: "lab.example.com:22", Fingerprint: "SHA256:xyz"}
 		}
 		trusted = true
@@ -83,6 +84,8 @@ func TestSessionPanel_ConnectUnknownHost_RetriesAfterTrust(t *testing.T) {
 	if len(guard.asked) != 1 || guard.asked[0] != "Unverified SSH host key" {
 		t.Fatalf("confirmations = %v, want a host-key prompt", guard.asked)
 	}
+	// The retry dials off the UI thread.
+	waitFor(t, func() bool { return panel.term != nil })
 	if calls != 1 || !trusted {
 		t.Fatalf("calls = %d, trusted = %v; want one retry that accepts the key", calls, trusted)
 	}
@@ -100,10 +103,10 @@ func TestSessionPanel_UnknownHostKey_RetriesAfterTrust(t *testing.T) {
 	s.confirm = guard.ask
 	var trusted bool
 	s.openShell = func(_ sshclient.Target, options sshclient.Options, _ sshclient.TermSize) (shellSession, sshclient.Result, error) {
-		if !options.AcceptAnyHostKey {
+		if options.AcceptAnyHostKey || options.TrustedFingerprint != "SHA256:xyz" {
 			return nil, sshclient.Result{}, &sshclient.UnknownHostKeyError{HostPort: "lab.example.com:22", Fingerprint: "SHA256:xyz"}
 		}
-		trusted = options.AcceptAnyHostKey
+		trusted = true
 		return &fakeShell{output: strings.NewReader("")}, sshclient.Result{ServerVersion: "SSH-2.0-test"}, nil
 	}
 	panel := s.newSessionPanel(sshPanelProfile(t, "tester"))
@@ -113,6 +116,7 @@ func TestSessionPanel_UnknownHostKey_RetriesAfterTrust(t *testing.T) {
 	if len(guard.asked) != 1 || guard.asked[0] != "Unverified SSH host key" {
 		t.Fatalf("confirmations = %v, want a host-key prompt", guard.asked)
 	}
+	waitFor(t, func() bool { return panel.term != nil })
 	if !trusted {
 		t.Fatal("retry did not accept the approved key")
 	}
@@ -150,6 +154,7 @@ func TestSessionPanel_ControlButtons_SendCtrlSequences(t *testing.T) {
 	panel.startSession(shell, sshclient.Result{ServerVersion: "SSH-2.0-test"})
 	panel.sendControl(0x03)
 	panel.sendControl(0x04)
+	flushInput(t, panel)
 	if string(shell.input) != "\x03\x04" {
 		t.Errorf("shell input = %q, want Ctrl-C then Ctrl-D", shell.input)
 	}
@@ -187,6 +192,7 @@ func TestSessionPanel_Connect_FocusesTerminalForTyping(t *testing.T) {
 		t.Fatal("terminal not installed")
 	}
 	panel.term.TypedRune('x')
+	flushInput(t, panel)
 	if string(stream.written) != "x" {
 		t.Errorf("typed input = %q, want it forwarded", stream.written)
 	}

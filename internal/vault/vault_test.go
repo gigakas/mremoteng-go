@@ -256,3 +256,29 @@ func TestExists_FilePresence_IsReported(t *testing.T) {
 		t.Error("Exists = false for a present file")
 	}
 }
+
+func TestCreate_ExistingVault_IsRefusedAndKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "secrets.json")
+	first, err := Create(path, "master-password")
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if err := first.Set("srv", "s3cret"); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+	if err := first.Save(); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	if _, err := Create(path, "another-password"); !errors.Is(err, ErrExists) {
+		t.Fatalf("second Create error = %v, want ErrExists", err)
+	}
+
+	reopened, err := Open(path, "master-password")
+	if err != nil {
+		t.Fatalf("open with the original password: %v", err)
+	}
+	if secret, _ := reopened.Get("srv"); secret != "s3cret" {
+		t.Errorf("secret = %q, want it preserved", secret)
+	}
+}

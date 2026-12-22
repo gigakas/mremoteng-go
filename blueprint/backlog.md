@@ -109,7 +109,7 @@ installer and tarball release.
   migration and cleanup paths.
 - **Depends on**: L5 for schema changes.
 
-## Stage L12 — Packaging and other platforms — **partially done**: `.deb` via `scripts/package-deb.sh` (2026-11-09, audit `auditory/linux-l12-20261109-opencode.md`); rpm via `scripts/package-rpm.sh` and Flatpak via `scripts/package-flatpak.sh` plus `packaging/flatpak/org.mremoteng.go.yml` added 2026-11-14 — both scripts validate syntactically and stop with the exact package list when `rpmbuild` or `flatpak-builder` is missing, which is the case on this machine, so neither has produced a real artifact yet. The Windows port stays out of scope until the Linux line settles.
+## Stage L12 — Packaging and other platforms — **partially done**: `.deb` via `scripts/package-deb.sh` (2026-11-09, audit `auditory/linux-l12-20261109-opencode.md`); rpm via `scripts/package-rpm.sh` and Flatpak via `scripts/package-flatpak.sh` plus `packaging/flatpak/org.mremoteng.go.yml` added 2026-11-14 — both scripts validate syntactically and stop with the exact package list when `rpmbuild` or `flatpak-builder` is missing, which is the case on this machine, so neither has produced a real artifact yet. The Flatpak exports the SSH agent socket (`--socket=ssh-auth`) but carries no FreeRDP, so RDP is unavailable in that bundle until a pinned FreeRDP module exists; `packaging/flatpak/README.md` lists exactly what such a module needs. The Windows port stays out of scope until the Linux line settles.
 
 - **Scope**: `.deb`/`.rpm`/AppImage or Flatpak with the icon and `.desktop`
   entry, update notes, then the Windows port (Win32 `SetParent`, FreeRDP/MSRDC

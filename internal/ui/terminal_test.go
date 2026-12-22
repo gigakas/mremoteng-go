@@ -430,6 +430,7 @@ func TestSendKeySequenceToFocused_ReachesTheShell(t *testing.T) {
 
 	s.sendKeySequenceToFocused("\x1b[Z")
 
+	flushInput(t, panel)
 	if string(stream.written) != "\x1b[Z" {
 		t.Errorf("written = %q, want the shift-tab sequence", stream.written)
 	}

@@ -151,3 +151,17 @@ func TestNewAEADWithIterations_BelowMinimum_ReturnsError(t *testing.T) {
 		t.Errorf("error = %v, want ErrInvalidIterations", err)
 	}
 }
+
+// A KdfIterations attribute comes from an untrusted file. Without an upper
+// bound a hostile value makes key derivation run for hours during an import.
+func TestNewAEADWithIterations_AboveMaximum_ReturnsError(t *testing.T) {
+	if _, err := NewAEADWithIterations(1_000_001); !errors.Is(err, ErrIterationsTooHigh) {
+		t.Errorf("error = %v, want ErrIterationsTooHigh", err)
+	}
+}
+
+func TestNewAEADWithIterations_Maximum_IsAccepted(t *testing.T) {
+	if _, err := NewAEADWithIterations(1_000_000); err != nil {
+		t.Errorf("rejected an iteration count at the limit: %v", err)
+	}
+}

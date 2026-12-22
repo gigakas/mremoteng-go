@@ -58,9 +58,16 @@ func Dial(address string, config Config) (*Client, error) {
 	if timeout <= 0 {
 		timeout = 10 * time.Second
 	}
+	deadline := time.Now().Add(timeout)
 	conn, err := net.DialTimeout("tcp", address, timeout)
 	if err != nil {
 		return nil, fmt.Errorf("vnc: connect: %w", err)
+	}
+	// The deadline covers the version exchange, authentication, ServerInit and
+	// the first update request, not only the TCP dial.
+	if err := conn.SetDeadline(deadline); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("vnc: set deadline: %w", err)
 	}
 	client := &Client{conn: conn, reader: bufio.NewReader(conn)}
 	if err := client.handshake(config.Password); err != nil {
@@ -70,6 +77,11 @@ func Dial(address string, config Config) (*Client, error) {
 	if err := client.requestUpdate(); err != nil {
 		_ = conn.Close()
 		return nil, err
+	}
+	// The interactive session must not inherit the handshake deadline.
+	if err := conn.SetDeadline(time.Time{}); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("vnc: clear deadline: %w", err)
 	}
 	return client, nil
 }
@@ -86,6 +98,16 @@ func (c *Client) Image() *image.RGBA { return c.img }
 // maxDesktopName caps the desktop name a server may announce, so a hostile
 // server cannot make the client allocate gigabytes from a 32-bit length.
 const maxDesktopName = 1 << 16
+
+// Bounds on server-supplied sizes. Every allocation or discard driven by the
+// wire format is checked against one of these limits so a hostile or broken
+// server cannot exhaust memory or stall the client.
+const (
+	maxSecurityReason    = 1 << 12 // 4 KiB of authentication failure text
+	maxFramebufferSide   = 1 << 13 // 8192 pixels per side
+	maxFramebufferPixels = 1 << 25 // 33.5M pixels, 128 MiB as RGBA
+	maxCutText           = 1 << 20 // 1 MiB of clipboard text
+)
 
 func (c *Client) handshake(password string) error {
 	steps := []func() error{
@@ -180,6 +202,9 @@ func (c *Client) initialise() error {
 	}
 	c.width = int(binary.BigEndian.Uint16(header[0:2]))
 	c.height = int(binary.BigEndian.Uint16(header[2:4]))
+	if err := validateFramebufferSize(c.width, c.height); err != nil {
+		return err
+	}
 	nameLength := binary.BigEndian.Uint32(header[20:24])
 	if nameLength > maxDesktopName {
 		return fmt.Errorf("vnc: desktop name of %d bytes exceeds the %d byte limit", nameLength, maxDesktopName)
@@ -190,6 +215,19 @@ func (c *Client) initialise() error {
 	}
 	c.name = string(name)
 	c.img = image.NewRGBA(image.Rect(0, 0, c.width, c.height))
+	return nil
+}
+
+// validateFramebufferSize rejects a ServerInit that would make the client
+// allocate an unreasonable framebuffer.
+func validateFramebufferSize(width, height int) error {
+	if width <= 0 || height <= 0 {
+		return fmt.Errorf("vnc: invalid framebuffer size %dx%d", width, height)
+	}
+	if width > maxFramebufferSide || height > maxFramebufferSide ||
+		int64(width)*int64(height) > maxFramebufferPixels {
+		return fmt.Errorf("vnc: framebuffer size %dx%d exceeds the supported maximum", width, height)
+	}
 	return nil
 }
 
@@ -216,7 +254,12 @@ func (c *Client) readSecurityFailure() error {
 	if _, err := io.ReadFull(c.reader, length); err != nil {
 		return ErrAuthFailed
 	}
-	reason := make([]byte, binary.BigEndian.Uint32(length))
+	size := binary.BigEndian.Uint32(length)
+	if size > maxSecurityReason {
+		return fmt.Errorf("%w: security failure reason of %d bytes exceeds the %d byte limit",
+			ErrAuthFailed, size, maxSecurityReason)
+	}
+	reason := make([]byte, size)
 	// The reason text is best effort: the handshake already failed and a short
 	// read only shortens the message.
 	_, _ = io.ReadFull(c.reader, reason)
@@ -286,8 +329,11 @@ func (c *Client) ReadMessage() error {
 		if _, err := io.ReadFull(c.reader, header); err != nil {
 			return err
 		}
-		length := int(binary.BigEndian.Uint32(header[3:7]))
-		_, err := c.reader.Discard(length)
+		size := binary.BigEndian.Uint32(header[3:7])
+		if size > maxCutText {
+			return fmt.Errorf("vnc: cut text of %d bytes exceeds the %d byte limit", size, maxCutText)
+		}
+		_, err := c.reader.Discard(int(size))
 		return err
 	default:
 		return fmt.Errorf("vnc: unsupported server message %d", messageType)
@@ -301,34 +347,60 @@ func (c *Client) readUpdate() error {
 	}
 	rectangles := int(binary.BigEndian.Uint16(header[1:3]))
 	for i := 0; i < rectangles; i++ {
-		rect := make([]byte, 12)
-		if _, err := io.ReadFull(c.reader, rect); err != nil {
+		if err := c.readRectangle(); err != nil {
 			return err
-		}
-		x := int(binary.BigEndian.Uint16(rect[0:2]))
-		y := int(binary.BigEndian.Uint16(rect[2:4]))
-		width := int(binary.BigEndian.Uint16(rect[4:6]))
-		height := int(binary.BigEndian.Uint16(rect[6:8]))
-		encoding := int32(binary.BigEndian.Uint32(rect[8:12]))
-		if encoding != encodingRaw {
-			return fmt.Errorf("vnc: unsupported encoding %d", encoding)
-		}
-		pixels := make([]byte, width*height*4)
-		if _, err := io.ReadFull(c.reader, pixels); err != nil {
-			return err
-		}
-		for row := 0; row < height; row++ {
-			for column := 0; column < width; column++ {
-				source := (row*width + column) * 4
-				target := c.img.PixOffset(x+column, y+row)
-				c.img.Pix[target+0] = pixels[source+2]
-				c.img.Pix[target+1] = pixels[source+1]
-				c.img.Pix[target+2] = pixels[source+0]
-				c.img.Pix[target+3] = 0xff
-			}
 		}
 	}
 	return c.requestUpdate()
+}
+
+func (c *Client) readRectangle() error {
+	rect := make([]byte, 12)
+	if _, err := io.ReadFull(c.reader, rect); err != nil {
+		return err
+	}
+	x := int(binary.BigEndian.Uint16(rect[0:2]))
+	y := int(binary.BigEndian.Uint16(rect[2:4]))
+	width := int(binary.BigEndian.Uint16(rect[4:6]))
+	height := int(binary.BigEndian.Uint16(rect[6:8]))
+	encoding := int32(binary.BigEndian.Uint32(rect[8:12]))
+	if encoding != encodingRaw {
+		return fmt.Errorf("vnc: unsupported encoding %d", encoding)
+	}
+	if err := c.checkRectangle(x, y, width, height); err != nil {
+		return err
+	}
+	pixels := make([]byte, width*height*4)
+	if _, err := io.ReadFull(c.reader, pixels); err != nil {
+		return err
+	}
+	c.blit(x, y, width, height, pixels)
+	return nil
+}
+
+// checkRectangle rejects a rectangle that lies outside the framebuffer, which
+// would otherwise write past the end of the image. An empty rectangle inside
+// the framebuffer is a harmless no-op.
+func (c *Client) checkRectangle(x, y, width, height int) error {
+	if x < 0 || y < 0 || x+width > c.width || y+height > c.height {
+		return fmt.Errorf("vnc: rectangle %dx%d at %d,%d lies outside the %dx%d framebuffer",
+			width, height, x, y, c.width, c.height)
+	}
+	return nil
+}
+
+// blit converts a little-endian BGRX Raw rectangle into the RGBA framebuffer.
+func (c *Client) blit(x, y, width, height int, pixels []byte) {
+	for row := 0; row < height; row++ {
+		for column := 0; column < width; column++ {
+			source := (row*width + column) * 4
+			target := c.img.PixOffset(x+column, y+row)
+			c.img.Pix[target+0] = pixels[source+2]
+			c.img.Pix[target+1] = pixels[source+1]
+			c.img.Pix[target+2] = pixels[source+0]
+			c.img.Pix[target+3] = 0xff
+		}
+	}
 }
 
 // Pointer reports a mouse event in framebuffer coordinates.

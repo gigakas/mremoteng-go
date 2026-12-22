@@ -21,6 +21,16 @@ var (
 	ErrInvalidSchema = errors.New("csv: invalid column schema")
 )
 
+// maxFolderDepth bounds container nesting. C# files nest a handful of levels; a
+// pathological file must not build an arbitrarily deep tree, which would make
+// the cycle check quadratic and unbounded the recursion depth.
+const maxFolderDepth = 100
+
+// fieldSanitizer removes the separator and line breaks from a value. The C#
+// writer neither quotes nor escapes fields, so a raw CR or LF would split the
+// row and shift every following value.
+var fieldSanitizer = strings.NewReplacer(";", "", "\r", "", "\n", "")
+
 // SaveFilter controls the primary credential columns and inheritance block.
 // Secondary credential columns are always emitted, matching the C# format.
 type SaveFilter struct {
@@ -133,7 +143,7 @@ func formatBool(value bool) string {
 
 func writeRow(out *bytes.Buffer, fields []string) {
 	for _, field := range fields {
-		out.WriteString(strings.ReplaceAll(field, ";", ""))
+		out.WriteString(fieldSanitizer.Replace(field))
 		out.WriteByte(';')
 	}
 }
@@ -145,6 +155,9 @@ func Deserialize(data []byte) (*connection.ContainerInfo, error) {
 	if err := validateSchema(); err != nil {
 		return nil, err
 	}
+	// A UTF-8 BOM from a Windows editor breaks the first header name, which
+	// would drop the name column and shift the merged-column tail.
+	data = bytes.TrimPrefix(data, []byte("\ufeff"))
 	lines, err := nonEmptyLines(data)
 	if err != nil {
 		return nil, err
@@ -164,6 +177,9 @@ func Deserialize(data []byte) (*connection.ContainerInfo, error) {
 		return nil, fmt.Errorf("csv: create root: %w", err)
 	}
 	if err := attachRecords(root, records, byID); err != nil {
+		return nil, err
+	}
+	if err := validateDepth(root); err != nil {
 		return nil, err
 	}
 	return root, nil
@@ -213,6 +229,30 @@ func attachRecords(root *connection.ContainerInfo, records []csvRecord, byID map
 	return nil
 }
 
+// validateDepth rejects trees nested deeper than maxFolderDepth. The walk is
+// iterative so a hostile file cannot exhaust the goroutine stack before the
+// limit is enforced.
+func validateDepth(root *connection.ContainerInfo) error {
+	type entry struct {
+		container *connection.ContainerInfo
+		depth     int
+	}
+	stack := []entry{{container: root}}
+	for len(stack) > 0 {
+		current := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if current.depth > maxFolderDepth {
+			return fmt.Errorf("%w: folder nesting exceeds %d levels", ErrInvalidTree, maxFolderDepth)
+		}
+		for _, child := range current.container.Children() {
+			if container, ok := child.(*connection.ContainerInfo); ok {
+				stack = append(stack, entry{container: container, depth: current.depth + 1})
+			}
+		}
+	}
+	return nil
+}
+
 type inputLine struct {
 	number int
 	text   string
@@ -252,11 +292,25 @@ func inputColumns(headings []string) ([]column, bool) {
 			return active, true
 		}
 	}
-	descriptors := make([]column, len(headings))
-	for i, heading := range headings {
-		descriptors[i] = columnForHeading(heading)
+	return headerLedColumns(headings), false
+}
+
+// headerLedColumns maps each heading to its value column. The published merged
+// header stands for two columns, so it expands to two descriptors and the
+// values that follow it stay aligned.
+func headerLedColumns(headings []string) []column {
+	descriptors := make([]column, 0, len(headings)+1)
+	for _, heading := range headings {
+		if heading == mergedHeader {
+			descriptors = append(descriptors,
+				column{header: heading, source: columnValue, field: "RedirectDiskDrivesCustom"},
+				column{header: "", source: columnValue, field: "RedirectPorts"},
+			)
+			continue
+		}
+		descriptors = append(descriptors, columnForHeading(heading))
 	}
-	return descriptors, false
+	return descriptors
 }
 
 func canonicalRowColumns(headings []string) []column {
@@ -313,6 +367,38 @@ func decodeRecord(fields []string, descriptors []column) (csvRecord, error) {
 			meta[descriptor.header] = fields[i]
 		}
 	}
+	node, base, err := newRecordNode(meta)
+	if err != nil {
+		return csvRecord{}, err
+	}
+	if name, exists := meta["Name"]; exists {
+		base.Raw.Name = name
+	}
+	portAssigned := false
+	for i, descriptor := range descriptors {
+		if i >= len(fields) || descriptor.source == columnMeta || descriptor.source > columnInheritance {
+			continue
+		}
+		if descriptor.source == columnValue && descriptor.field == "Port" {
+			portAssigned = true
+		}
+		target := reflect.ValueOf(&base.Raw).Elem()
+		if descriptor.source == columnInheritance {
+			target = reflect.ValueOf(&base.Inheritance).Elem()
+		}
+		assignField(target.FieldByName(descriptor.field), fields[i])
+	}
+	// Like the XML decoder, an absent Port column falls back to the default of
+	// the resolved protocol instead of keeping the RDP default.
+	if !portAssigned {
+		base.Raw.Port = connection.DefaultPort(base.Raw.Protocol)
+	}
+	return csvRecord{node: node, parentID: meta["Parent"]}, nil
+}
+
+// newRecordNode creates the container or connection described by the metadata
+// columns.
+func newRecordNode(meta map[string]string) (connection.Node, *connection.ConnectionInfo, error) {
 	id := meta["Id"]
 	var node connection.Node
 	var base *connection.ConnectionInfo
@@ -337,22 +423,9 @@ func decodeRecord(fields []string, descriptors []column) (csvRecord, error) {
 		node = base
 	}
 	if err != nil {
-		return csvRecord{}, fmt.Errorf("%w: ID %q: %v", ErrMalformedRow, id, err)
+		return nil, nil, fmt.Errorf("%w: ID %q: %v", ErrMalformedRow, id, err)
 	}
-	if name, exists := meta["Name"]; exists {
-		base.Raw.Name = name
-	}
-	for i, descriptor := range descriptors {
-		if i >= len(fields) || descriptor.source == columnMeta || descriptor.source > columnInheritance {
-			continue
-		}
-		target := reflect.ValueOf(&base.Raw).Elem()
-		if descriptor.source == columnInheritance {
-			target = reflect.ValueOf(&base.Inheritance).Elem()
-		}
-		assignField(target.FieldByName(descriptor.field), fields[i])
-	}
-	return csvRecord{node: node, parentID: meta["Parent"]}, nil
+	return node, base, nil
 }
 
 func assignField(field reflect.Value, value string) {
@@ -361,8 +434,12 @@ func assignField(field reflect.Value, value string) {
 	}
 	switch field.Kind() {
 	case reflect.String:
-		if field.Type().Name() != "string" && !validEnum(field.Type().Name(), value) {
-			return
+		if field.Type().Name() != "string" {
+			canonical, ok := canonicalEnum(field.Type().Name(), value)
+			if !ok {
+				return
+			}
+			value = canonical
 		}
 		field.SetString(value)
 	case reflect.Bool:
@@ -376,38 +453,38 @@ func assignField(field reflect.Value, value string) {
 	}
 }
 
-func validEnum(typeName, value string) bool {
-	allowed := map[string][]string{
-		"ConnectionFrameColor":       {"None", "Red", "Yellow", "Green", "Blue", "Purple"},
-		"ProtocolType":               {"RDP", "VNC", "SSH1", "SSH2", "Telnet", "Rlogin", "RAW", "HTTP", "HTTPS", "PowerShell", "ARD", "Terminal", "WSL", "AnyDesk", "IntApp", "Serial"},
-		"RDPVersion":                 {"Rdc6", "Rdc7", "Rdc8", "Rdc9", "Rdc10", "Rdc11", "Highest"},
-		"AuthenticationLevel":        {"NoAuth", "AuthRequired", "WarnOnFailedAuth"},
-		"RenderingEngine":            {"IE", "EdgeChromium"},
-		"RDGatewayUsageMethod":       {"Never", "Always", "Detect"},
-		"RDGatewayCredentialMode":    {"No", "Yes", "SmartCard", "ExternalCredentialProvider", "AccessToken"},
-		"RDPResolution":              {"SmartSize", "FitToWindow", "Fullscreen"},
-		"RDPColors":                  {"Colors256", "Colors15Bit", "Colors16Bit", "Colors24Bit", "Colors32Bit"},
-		"RDPDiskDrives":              {"None", "Local", "All", "Custom"},
-		"RDPSounds":                  {"BringToThisComputer", "LeaveAtRemoteComputer", "DoNotPlay"},
-		"VNCCompression":             {"CompNone", "Comp0", "Comp1", "Comp2", "Comp3", "Comp4", "Comp5", "Comp6", "Comp7", "Comp8", "Comp9"},
-		"VNCEncoding":                {"EncRaw", "EncRRE", "EncCorre", "EncHextile", "EncZlib", "EncTight", "EncZLibHex", "EncZRLE"},
-		"VNCAuthMode":                {"AuthVNC", "AuthWin"},
-		"VNCProxyType":               {"ProxyNone", "ProxyHTTP", "ProxySocks5", "ProxyUltra"},
-		"VNCColors":                  {"ColNormal", "Col8Bit"},
-		"VNCSmartSizeMode":           {"SmartSNo", "SmartSFree", "SmartSAspect"},
-		"ExternalCredentialProvider": {"None", "DelineaSecretServer", "ClickstudiosPasswordState", "OnePassword", "VaultOpenbao"},
-		"ExternalAddressProvider":    {"None", "AmazonWebServices"},
-	}
-	values, known := allowed[typeName]
-	if !known {
-		return false
-	}
-	for _, candidate := range values {
+// enumValues lists the persisted spelling of every string enum. Parsing is
+// case-insensitive, but the canonical spelling is what the model stores.
+var enumValues = map[string][]string{
+	"ConnectionFrameColor":       {"None", "Red", "Yellow", "Green", "Blue", "Purple"},
+	"ProtocolType":               {"RDP", "VNC", "SSH1", "SSH2", "Telnet", "Rlogin", "RAW", "HTTP", "HTTPS", "PowerShell", "ARD", "Terminal", "WSL", "AnyDesk", "IntApp", "Serial"},
+	"RDPVersion":                 {"Rdc6", "Rdc7", "Rdc8", "Rdc9", "Rdc10", "Rdc11", "Highest"},
+	"AuthenticationLevel":        {"NoAuth", "AuthRequired", "WarnOnFailedAuth"},
+	"RenderingEngine":            {"IE", "EdgeChromium"},
+	"RDGatewayUsageMethod":       {"Never", "Always", "Detect"},
+	"RDGatewayCredentialMode":    {"No", "Yes", "SmartCard", "ExternalCredentialProvider", "AccessToken"},
+	"RDPResolution":              {"SmartSize", "FitToWindow", "Fullscreen"},
+	"RDPColors":                  {"Colors256", "Colors15Bit", "Colors16Bit", "Colors24Bit", "Colors32Bit"},
+	"RDPDiskDrives":              {"None", "Local", "All", "Custom"},
+	"RDPSounds":                  {"BringToThisComputer", "LeaveAtRemoteComputer", "DoNotPlay"},
+	"VNCCompression":             {"CompNone", "Comp0", "Comp1", "Comp2", "Comp3", "Comp4", "Comp5", "Comp6", "Comp7", "Comp8", "Comp9"},
+	"VNCEncoding":                {"EncRaw", "EncRRE", "EncCorre", "EncHextile", "EncZlib", "EncTight", "EncZLibHex", "EncZRLE"},
+	"VNCAuthMode":                {"AuthVNC", "AuthWin"},
+	"VNCProxyType":               {"ProxyNone", "ProxyHTTP", "ProxySocks5", "ProxyUltra"},
+	"VNCColors":                  {"ColNormal", "Col8Bit"},
+	"VNCSmartSizeMode":           {"SmartSNo", "SmartSFree", "SmartSAspect"},
+	"ExternalCredentialProvider": {"None", "DelineaSecretServer", "ClickstudiosPasswordState", "OnePassword", "VaultOpenbao"},
+	"ExternalAddressProvider":    {"None", "AmazonWebServices"},
+}
+
+// canonicalEnum maps a case-insensitive CSV value to its stored spelling.
+func canonicalEnum(typeName, value string) (string, bool) {
+	for _, candidate := range enumValues[typeName] {
 		if strings.EqualFold(value, candidate) {
-			return true
+			return candidate, true
 		}
 	}
-	return false
+	return "", false
 }
 
 func omittedRootID(records []csvRecord, byID map[string]connection.Node) string {

@@ -122,6 +122,9 @@ status bar has already replaced is still there.
   remote host on the right, each pane listing a directory with folder and file
   icons, a name filter, sortable headers, upload/download with progress, rename,
   delete and new folder.
+- **Vault upkeep** (Credentials): change the master password and keep the stored
+  secrets, or reset a vault whose password is lost. A reset needs the word
+  `RESET` and renames the old file to `secrets.json.old-<date>`.
 - **Credentials, typed or stored**: a session uses the password you type for that
   attempt, or the secret in the vault when the field is empty. Nothing is written
   to the profile. Pressing Enter in the password field starts the connection.
@@ -249,7 +252,13 @@ and depends on FreeRDP, GTK 3 and WebKit2GTK 4.1.
 ```
 
 Both scripts explain the missing tool instead of failing silently; the Flatpak
-manifest uses a local source, so nothing is downloaded during the build.
+manifest uses a local source, so nothing is downloaded during the build. The
+Flatpak exports the SSH agent socket, which agent authentication uses, but it
+does not provide FreeRDP: RDP sessions need `xfreerdp3`, which the GNOME runtime
+does not ship. RDP works in the `.deb`, the rpm and the tarball, which use the
+FreeRDP installed on the system; see
+[`packaging/flatpak/README.md`](packaging/flatpak/README.md) for what a FreeRDP
+module would require.
 
 ### Tarball or per-user install
 
@@ -436,7 +445,9 @@ make changelog        # regenerate CHANGELOG.md from changelog.d/
   preview.
 - **Packaging**: the `.deb` is built in CI for `amd64` only; rpm and Flatpak
   scripts need their builders (`rpmbuild`, `flatpak-builder`) and the GNOME 47
-  runtime installed on the machine that runs them.
+  runtime installed on the machine that runs them. The Flatpak has no FreeRDP,
+  so RDP is unavailable there; SSH agent authentication is exported through
+  `--socket=ssh-auth`.
 
 ## Manual usability
 

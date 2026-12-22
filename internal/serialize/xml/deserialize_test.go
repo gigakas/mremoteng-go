@@ -169,6 +169,32 @@ func TestDeserialize_WrongPassword_ReturnsAuthenticationError(t *testing.T) {
 	}
 }
 
+// The iteration bound must be enforced before any key derivation, so the
+// failure is a typed iteration error and not an authentication error after a
+// long PBKDF2 run.
+func TestDeserialize_ExcessiveKdfIterations_RejectedBeforeDecryption(t *testing.T) {
+	valid := testXML(t, "2.8", nil, 1000, false, ``)
+	data := []byte(strings.Replace(string(valid), `KdfIterations="1000"`, `KdfIterations="1000001"`, 1))
+	if _, err := Deserialize(data, Options{}); !errors.Is(err, security.ErrIterationsTooHigh) {
+		t.Fatalf("error = %v, want security.ErrIterationsTooHigh", err)
+	}
+}
+
+// A whitespace-only Protected attribute must not skip the password check: the
+// compacted ciphertext is empty and Decrypt would accept it without work.
+func TestDeserialize_WhitespaceProtected_ReturnsAuthenticationError(t *testing.T) {
+	data := testXML(t, "2.8", nil, 1000, false, ``)
+	marker := `Protected="`
+	start := strings.Index(string(data), marker) + len(marker)
+	end := start + strings.Index(string(data[start:]), `"`)
+	for _, value := range []string{"", " ", "\n\t "} {
+		mutated := string(data[:start]) + value + string(data[end:])
+		if _, err := Deserialize([]byte(mutated), Options{}); !errors.Is(err, ErrAuthentication) {
+			t.Errorf("Protected=%q: error = %v, want ErrAuthentication", value, err)
+		}
+	}
+}
+
 func TestDeserialize_CSharpProtectedVectors_Authenticate(t *testing.T) {
 	cases := []struct {
 		name       string

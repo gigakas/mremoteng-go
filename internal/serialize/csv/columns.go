@@ -8,6 +8,11 @@ const (
 	columnInheritance
 )
 
+// mergedHeader names the published C# column where mRemoteNG joined the
+// RedirectDiskDrivesCustom and RedirectPorts headers. Data rows still carry one
+// value per column, so header-led decoding must expand it to stay aligned.
+const mergedHeader = "RedirectDiskDrivesCustomRedirectPorts"
+
 type filterKind uint8
 
 const (
@@ -72,7 +77,7 @@ var columns = []column{
 	{header: "DisableCursorBlinking", source: columnValue, field: "DisableCursorBlinking"},
 	{header: "CacheBitmaps", source: columnValue, field: "CacheBitmaps"},
 	{header: "RedirectDiskDrives", source: columnValue, field: "RedirectDiskDrives"},
-	{header: "RedirectDiskDrivesCustomRedirectPorts", source: columnValue, field: "RedirectDiskDrivesCustom"},
+	{header: mergedHeader, source: columnValue, field: "RedirectDiskDrivesCustom"},
 	{source: columnValue, field: "RedirectPorts"},
 	{header: "RedirectPrinters", source: columnValue, field: "RedirectPrinters"},
 	{header: "RedirectClipboard", source: columnValue, field: "RedirectClipboard"},

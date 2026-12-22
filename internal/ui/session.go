@@ -59,6 +59,8 @@ type sessionPanel struct {
 	message *widget.Label
 	term    *termWidget
 	shell   shellSession
+	// input writes to shell or stream off the UI thread.
+	input *inputQueue
 
 	rdp     rdpSession
 	stream  streamSession
@@ -74,6 +76,9 @@ type sessionPanel struct {
 	rdpDetached atomic.Bool
 
 	hidConfig bool
+
+	// attempt numbers the connection attempt in flight; see attempts.go.
+	attempt int
 
 	// pane is this panel's cell in the tab's split layout.
 	pane *paneNode
@@ -320,13 +325,8 @@ func (p *sessionPanel) connectShell() {
 		p.setProblem("Add a username in the Config panel and save the connection before connecting.")
 		return
 	}
-	p.setConnecting("Connecting to " + p.profile.Host + " ...")
-	target := p.target()
 	options := sshclient.Options{Password: p.passwordFor(), Timeout: 15 * time.Second}
-	go func() {
-		shell, result, err := p.screen.openShell(target, options, sshclient.TermSize{Cols: 80, Rows: 24})
-		runOnUI(func() { p.applyConnect(target, options, shell, result, err) })
-	}()
+	p.dialShell(p.target(), options)
 }
 
 func (p *sessionPanel) applyConnect(target sshclient.Target, options sshclient.Options, shell shellSession, result sshclient.Result, err error) {
@@ -337,7 +337,7 @@ func (p *sessionPanel) applyConnect(target sshclient.Target, options sshclient.O
 			p.screen.confirm("Unverified SSH host key",
 				fmt.Sprintf("The host key for %s is not in known_hosts.\n\nFingerprint: %s\n\nConnect and trust it for this session?",
 					target.Host, unknown.Fingerprint),
-				func() { p.retryTrusted(options) }, func() { p.setConnected(false) })
+				func() { p.retryTrusted(options, unknown.Fingerprint) }, func() { p.setConnected(false) })
 			return
 		}
 		p.setConnected(false)
@@ -347,18 +347,39 @@ func (p *sessionPanel) applyConnect(target sshclient.Target, options sshclient.O
 	p.startSession(shell, result)
 }
 
-func (p *sessionPanel) retryTrusted(options sshclient.Options) {
-	target := p.target()
-	options.AcceptAnyHostKey = true
-	shell, result, err := p.screen.openShell(target, options, sshclient.TermSize{Cols: 80, Rows: 24})
-	p.applyConnect(target, options, shell, result, err)
+// retryTrusted dials again, accepting only the key the user just approved: a
+// host that answers with a different one is reported as unknown again.
+func (p *sessionPanel) retryTrusted(options sshclient.Options, fingerprint string) {
+	options.TrustedFingerprint = fingerprint
+	p.dialShell(p.target(), options)
+}
+
+// dialShell opens the session off the UI thread and applies the result unless
+// the tab stopped waiting for it.
+func (p *sessionPanel) dialShell(target sshclient.Target, options sshclient.Options) {
+	p.setConnecting("Connecting to " + target.Host + " ...")
+	attempt := p.beginAttempt()
+	go func() {
+		shell, result, err := p.screen.openShell(target, options, sshclient.TermSize{Cols: 80, Rows: 24})
+		runOnUI(func() {
+			if p.stale(attempt) {
+				if err == nil {
+					discard(shell, nil)
+				}
+				return
+			}
+			p.applyConnect(target, options, shell, result, err)
+		})
+	}()
 }
 
 func (p *sessionPanel) startSession(shell shellSession, result sshclient.Result) {
 	p.shell = shell
-	p.term = newTermWidget(80, 24, func(data []byte) { _ = shell.Input(data) }, func(cols, rows int) {
+	// Input and resize errors mean the session ended; the read pump reports that.
+	input := p.startInput(func(data []byte) { _ = shell.Input(data) }, func(cols, rows int) {
 		_ = shell.Resize(sshclient.TermSize{Cols: cols, Rows: rows})
 	})
+	p.term = newTermWidget(80, 24, p.queueInput(input), input.sendSize)
 	p.wireTerminal(p.term)
 	p.installTerminal()
 	// Take the keyboard on the first layout pass; the tab selection also
@@ -372,7 +393,7 @@ func (p *sessionPanel) startSession(shell shellSession, result sshclient.Result)
 	}
 	p.setStatus(fmt.Sprintf("Connected: %s (%s). Click the terminal and type to use it.",
 		strings.TrimSpace(result.ServerVersion), verification))
-	go p.readOutput(shell)
+	go p.readOutput(shell, input.done)
 }
 
 // maximiseTerminal hides the Config panel while a session is active so the
@@ -384,8 +405,13 @@ func (p *sessionPanel) maximiseTerminal() {
 	}
 }
 
-func (p *sessionPanel) readOutput(shell shellSession) {
-	pumpBytes(shell.Output(), p.applyOutput, p.sessionClosed)
+func (p *sessionPanel) readOutput(shell shellSession, stop <-chan struct{}) {
+	pumpBytes(shell.Output(), stop, p.applyOutput, func() {
+		// An earlier session can report its end after the next one started.
+		if p.shell == shell {
+			p.sessionClosed()
+		}
+	})
 }
 
 func (p *sessionPanel) applyOutput(data []byte) {
@@ -404,7 +430,10 @@ func (p *sessionPanel) clearTerminal() {
 }
 
 func (p *sessionPanel) sessionClosed() {
-	p.shell = nil
+	if p.shell != nil {
+		p.endTransport(p.shell)
+		p.shell = nil
+	}
 	if p.term != nil {
 		p.clearTerminal()
 	}
@@ -417,9 +446,10 @@ func (p *sessionPanel) sessionClosed() {
 // shutdown ends any live session without touching the UI, used on application
 // exit so no child process or embedded window survives.
 func (p *sessionPanel) shutdown() {
+	p.cancelAttempts()
 	p.closeWebView()
 	if p.shell != nil {
-		_ = p.shell.Close()
+		p.endTransport(p.shell)
 		p.shell = nil
 	}
 	if p.rdp != nil {
@@ -432,7 +462,7 @@ func (p *sessionPanel) shutdown() {
 		p.vnc = nil
 	}
 	if p.stream != nil {
-		_ = p.stream.Close()
+		p.endTransport(p.stream)
 		p.stream = nil
 	}
 	p.releaseEmbedded()
@@ -480,6 +510,7 @@ func (p *sessionPanel) closeSelf() {
 }
 
 func (p *sessionPanel) disconnectShell() {
+	p.cancelAttempts()
 	if p.web != nil {
 		p.closeWebView()
 		p.releaseEmbedded()
@@ -490,7 +521,7 @@ func (p *sessionPanel) disconnectShell() {
 	if p.stream != nil {
 		session := p.stream
 		p.stream = nil
-		_ = session.Close()
+		p.endTransport(session)
 		p.clearTerminal()
 		p.setConnected(false)
 		p.setStatus("Session closed.")
@@ -513,9 +544,6 @@ func (p *sessionPanel) disconnectShell() {
 		p.setConnected(false)
 		p.setStatus("RDP session closed.")
 		return
-	}
-	if p.shell != nil {
-		_ = p.shell.Close()
 	}
 	p.clearTerminal()
 	p.sessionClosed()

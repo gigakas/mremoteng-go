@@ -43,6 +43,11 @@ jobs:
             libgl1-mesa-dev xorg-dev libxkbcommon-dev \
             libgtk-3-dev libwebkit2gtk-4.1-dev
 
+      # A release must not ship what the merge gate would reject, and a tag can
+      # point at a commit CI never saw.
+      - name: scripts/check.sh (gofmt, go vet, go test -race)
+        run: ./scripts/check.sh
+
       # release.sh builds with -tags x11 (required for RDP window embedding) and
       # writes the tarball, its sha256 and the desktop files; package-deb.sh stages
       # the same binaries into a .deb and refuses to guess dependencies.

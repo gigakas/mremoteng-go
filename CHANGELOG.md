@@ -19,6 +19,267 @@
 - Bump version to 0.6.14-linux-preview
   - `VERSION`
   - _2026-12-22 13:45:01 UTC — claude-code_
+- Bump version to 0.6.18-linux-preview
+  - `VERSION`
+  - _2026-12-22 14:02:12 UTC — claude-code_
+
+## 2026-12-12
+
+- Add a whole-project audit of the Linux preview
+  - `auditory/linux-project-20261212-claude-code.md`
+  - _2026-12-12 18:50:07 UTC — claude-code_
+- Fix three data-loss defects in remote delete, file copies and the vault
+
+  Remote delete no longer follows symlinks. Uploads and downloads fill a temporary file and rename it over the destination, so a failed or cancelled copy keeps the previous file. Creating a vault is refused when a credential file already exists.
+
+  - `internal/protocol/ssh/files.go`
+  - `internal/protocol/ssh/replace.go`
+  - `internal/protocol/ssh/replace_test.go`
+  - `internal/vault/vault.go`
+  - `internal/vault/vault_test.go`
+  - _2026-12-12 18:53:15 UTC — claude-code_
+- Release late sessions, use the vault for VNC and keep client diagnostics complete
+
+  Audit findings 11, 12, 16, 17 and 18: a connection that completes after its tab was closed is now closed; VNC falls back to the vault; the end of an earlier SSH session no longer drops the current one; FreeRDP and web view output is complete after Wait; the resize trace moves from /tmp to the user cache. Adds the remediation plan.
+
+  - `internal/ui/attempts.go`
+  - `internal/ui/lifecycle_test.go`
+  - `internal/ui/session.go`
+  - `internal/ui/session_rdp.go`
+  - `internal/ui/vnc.go`
+  - `internal/ui/stream.go`
+  - `internal/ui/serial.go`
+  - `internal/ui/webview.go`
+  - `internal/ui/terminal.go`
+  - `internal/protocol/rdp/rdp.go`
+  - `internal/protocol/rdp/output_test.go`
+  - `internal/protocol/webview/webview.go`
+  - `blueprint/audit-remediation.md`
+  - _2026-12-12 18:59:49 UTC — claude-code_
+- Preserve native protocols and folder defaults on export and clean invalid store cosmetics on load
+
+  Map every native protocol to its connection-model counterpart so XML and CSV round trips keep VNC, Telnet, RAW, Rlogin, HTTP and serial connections instead of rewriting them as SSH2; skip and report profiles that have no counterpart. Apply folder defaults through profiles.Resolve during export and expose ExportXML/ExportCSV results while keeping WriteXML/WriteCSV callers source-compatible. Drop invalid TabLayouts and Order entries on Store.Load so one corrupt cosmetic entry cannot block every future save.
+
+  - `internal/profiles/profiles_test.go`
+  - `internal/profiles/store.go`
+  - `internal/transfer/transfer.go`
+  - `internal/transfer/transfer_test.go`
+  - _2026-12-12 19:00:03 UTC — opencode-3_
+- Harden VNC framing and Telnet negotiation parsing
+
+  Reject VNC rectangles outside the framebuffer and bound server-supplied security reason, cut text and framebuffer sizes so a hostile server cannot panic or exhaust the client. Apply Config.Timeout to the whole VNC handshake and clear the deadline before the interactive session. Keep Telnet parser state between reads and consume IAC SB ... IAC SE subnegotiation without leaking it into the terminal.
+
+  - `internal/protocol/telnet/telnet.go`
+  - `internal/protocol/telnet/telnet_test.go`
+  - `internal/protocol/vnc/vnc.go`
+  - `internal/protocol/vnc/vnc_test.go`
+  - _2026-12-12 19:00:53 UTC — opencode-2_
+- Fix SSH agent, timeout, host-key and keyboard-interactive authentication
+
+  Merge agent and key-file signers into one publickey method so an unrelated agent key no longer stops the key files (finding 4); bound the TCP dial and SSH handshake with Options.Timeout and clear the deadline after authentication so established sessions survive (finding 6); add Options.TrustedFingerprint so an unknown host is accepted only for the approved SHA-256 key while a contradicting known_hosts entry still fails (finding 10, API part); answer one hidden keyboard-interactive prompt with Options.Password and report passphrase-protected key files in the authentication error instead of dropping them silently or trying the password as their passphrase (finding 14).
+
+  - `internal/protocol/ssh/ssh.go`
+  - `internal/protocol/ssh/ssh_test.go`
+  - _2026-12-12 19:02:17 UTC — opencode_
+- Stop losing connection settings on save and folder changes
+
+  Audit findings: Save keeps the RDP and serial settings; renaming or deleting a folder moves or removes its defaults, collapsed state and order; open tabs follow moves and renames; temporary connections are not written to the store; deleted connections lose their stored password; a resize queued after an embedded window closed no longer panics, and the embed trace is opt-in.
+
+  - `internal/ui/storesync.go`
+  - `internal/ui/dataloss_test.go`
+  - `internal/ui/workspace.go`
+  - `internal/ui/actions.go`
+  - `internal/ui/folders.go`
+  - `internal/ui/rdp_options.go`
+  - `internal/ui/serial.go`
+  - `internal/ui/embed.go`
+  - _2026-12-12 19:03:50 UTC — claude-code_
+- Accept only the approved host key and dial the retry off the UI thread
+
+  Audit finding 10, session tab part: after approving an unknown SSH host the retry pins that SHA-256 fingerprint instead of accepting any key, and no longer blocks the window.
+
+  - `internal/ui/session.go`
+  - `internal/ui/session_test.go`
+  - _2026-12-12 19:05:41 UTC — claude-code_
+- Verify the files a transfer really copies and fix the RPM packaging metadata
+
+  Checksum verification reported success after hashing nothing when the local root was a symlink to a directory, skipped symlinked files that upload copies, failed downloads whose local folder held extra files, and aborted on names with a backslash or newline. Resolve the root, follow file symlinks, drive downloads from the remote tree through a new VerifyDownload method, and parse GNU escaped sha256sum lines. RPM and Flatpak packaging now look for the Go-arch tarball and the spec uses Fedora dependency names.
+
+  - `internal/protocol/ssh/verify.go`
+  - `internal/protocol/ssh/verify_test.go`
+  - `scripts/package-rpm.sh`
+  - `scripts/package-flatpak.sh`
+  - _2026-12-12 19:06:46 UTC — opencode-7_
+- Harden XML and CSV connection-file import parsing
+
+  Second-audit R7 fixes: cap a file-supplied KdfIterations at 1,000,000 before any PBKDF2 work and reject a whitespace-only Protected attribute, so a hostile XML cannot stall an import or skip the password check. Strip a UTF-8 BOM from CSV input and expand the merged RedirectDiskDrivesCustomRedirectPorts header in the header-led path to keep names, passwords and inheritance columns aligned. Store the canonical spelling of case-insensitive CSV enums, remove CR/LF from serialized CSV values so rows cannot split, reject folder nesting deeper than 100 levels, and default a missing Port column to the protocol default as the XML decoder does. Fix lowerFirst corrupting an already lowercase RdpVersion. Every fix has a regression test; C# CSV column order, XML attributes and the corpus round trip are unchanged.
+
+  - `internal/security/aead.go`
+  - `internal/security/aead_test.go`
+  - `internal/security/security.go`
+  - `internal/serialize/csv/columns.go`
+  - `internal/serialize/csv/csv.go`
+  - `internal/serialize/csv/csv_test.go`
+  - `internal/serialize/xml/deserialize.go`
+  - `internal/serialize/xml/deserialize_test.go`
+  - `internal/serialize/xml/serialize_node.go`
+  - `internal/serialize/xml/serialize_node_test.go`
+  - _2026-12-12 19:07:09 UTC — opencode-4_
+- Bound terminal escape parameters, hold split UTF-8 runes, clear the wide screen on reset and release serial ports on close
+
+  Audit R9 (terminal and serial). A remote host could crash the application with ESC[-1@, ESC[-1P or an overflowing insert/delete, and hang it with ESC[<huge>I or Z: vt10x trusts CSI numeric parameters. internal/terminal now sanitizes CSI parameters before they reach vt10x, dropping negative signs and saturating values at twice the screen size (floor 4096, which keeps DEC private modes such as 1049, 2004 and 2026 intact); the parse state lives in the sanitizer, so a sequence split across Write calls is rewritten as a whole, and a recovered panic around the vt10x Write is the backstop. A multibyte rune split across two writes was dropped because vt10x cannot decode a partial rune; the incomplete tail is now held and prepended to the next write, and Write still reports len(p) consumed. ESC c (RIS) cleared only a square in the top-left corner of a screen wider than it is tall because vt10x passes the screen bounds to clear() in the wrong order; the sanitizer follows it with ESC[2J. The serial port was opened in blocking mode because file.Fd() switches the descriptor, so Read stayed in the kernel after Close and took the bytes of the next session; the port is opened with O_NONBLOCK and the termios ioctl runs through SyscallConn().Control, so Close interrupts a pending Read. Regression tests: hostile and split CSI sequences, a split 2- and 4-byte rune, a wide-screen reset, the panic backstop and a pty test asserting Close unblocks Read.
+
+  - `internal/terminal/sanitize.go`
+  - `internal/terminal/sanitize_test.go`
+  - `internal/terminal/terminal.go`
+  - `internal/terminal/terminal_test.go`
+  - `internal/protocol/serial/serial.go`
+  - `internal/protocol/serial/serial_test.go`
+  - _2026-12-12 19:08:25 UTC — opencode-6_
+- Make exports atomic and guard imports, copies, transfers and drag and drop
+
+  Unit R8 of the Linux-preview audit remediation. Export no longer uses Fyne's save dialog, whose writer truncates the chosen file before the callback runs: it picks a folder and a file name, asks for the optional XML password, builds the document in memory and only then writes through a temporary file renamed into place, and it refuses to start when the store failed to load. Import previews without a usable connection no longer offer Replace, Replace asks for confirmation naming how many existing connections it removes, and applyImport refuses a replace that would leave nothing. Remote delete, rename and mkdir now run off the UI thread, always refresh the pane (including after a partial delete) and continue past the first failed delete. Uploads and downloads ask before replacing files that already exist in the destination pane. A second transfer is refused while one runs instead of sharing its progress bar and cancel function. Tree rows now implement fyne.Draggable's no-argument DragEnd, so drag and drop works at all; a drop resolves the row under the pointer (a sibling connection lands in its folder instead of the root), a gesture under 8 pixels is ignored, and pooled rows forget their previous uid so a stale registration cannot match the wrong folder. Regression tests were added first for every finding.
+
+  - `internal/ui/transfer.go`
+  - `internal/ui/remote_files.go`
+  - `internal/ui/drop.go`
+  - `internal/ui/treerow.go`
+  - `internal/ui/transfer_export_test.go`
+  - `internal/ui/transfer_import_test.go`
+  - `internal/ui/remote_files_ops_test.go`
+  - `internal/ui/drop_test.go`
+  - _2026-12-12 19:09:29 UTC — opencode-5_
+- Wire the remediated export, import and SFTP paths into the UI
+
+  Export applies folder defaults; Replace drops old folder defaults and vault secrets; dropping outside every row returns to the root; SFTP trusts only the approved fingerprint; downloads verify against the remote side.
+
+  - `internal/ui/transfer.go`
+  - `internal/ui/workspace.go`
+  - `internal/ui/storesync.go`
+  - `internal/ui/remote_files.go`
+  - `internal/ui/drop.go`
+  - `internal/ui/drop_test.go`
+  - `internal/ui/dataloss_test.go`
+  - _2026-12-12 19:13:36 UTC — claude-code_
+- Keep the RDP domain and report file protection correctly
+
+  The native profile stores the domain through import, export, the form and the FreeRDP target. XML imports no longer claim every file was protected.
+
+  - `internal/profiles/profiles.go`
+  - `internal/transfer/transfer.go`
+  - `internal/transfer/transfer_test.go`
+  - `internal/ui/properties.go`
+  - `internal/ui/session_rdp.go`
+  - _2026-12-12 19:13:37 UTC — claude-code_
+- Pin the Go toolchain and check before packaging a release
+
+  go.mod pins go1.26.5, the package workflow runs check.sh before building, and AGENTS.md no longer says the app only manages profiles.
+
+  - `go.mod`
+  - `.github/workflows/package-linux.yml`
+  - `AGENTS.md`
+  - _2026-12-12 19:13:38 UTC — claude-code_
+- Record the remediation plan status and re-review audit
+
+  Lists finished units, open items and decisions that need the user.
+
+  - `blueprint/audit-remediation.md`
+  - `auditory/linux-project-20261212-remediation-claude-code.md`
+  - _2026-12-12 19:13:39 UTC — claude-code_
+- Hide a revealed session password when connecting
+
+  The field is disabled during a session and Fyne's reveal button ignores disabled entries, so a visible password could not be hidden.
+
+  - `internal/ui/sessionstate.go`
+  - `internal/ui/password_mask_test.go`
+  - _2026-12-12 19:14:56 UTC — claude-code_
+- Bump version to 0.6.14-linux-preview
+  - `VERSION`
+  - _2026-12-12 19:20:50 UTC — claude-code_
+- Refuse a second instance on the same connection store
+
+  Every save rewrites the whole document, so two running copies discarded each other's changes. A flock beside the store lets only the first one open it; the second shows a notice.
+
+  - `internal/profiles/lock.go`
+  - `internal/profiles/lock_test.go`
+  - `internal/ui/inuse.go`
+  - `internal/ui/inuse_test.go`
+  - `cmd/mremoteng/main.go`
+  - _2026-12-12 19:29:48 UTC — claude-code_
+- Close the single-instance item in the remediation plan
+
+  The store lock resolves it.
+
+  - `blueprint/audit-remediation.md`
+  - _2026-12-12 19:30:34 UTC — claude-code_
+- Bump version to 0.6.15-linux-preview
+
+  Release with the single-instance lock.
+
+  - `VERSION`
+  - _2026-12-12 19:30:39 UTC — claude-code_
+- Fix the Flatpak SSH agent grant and document the missing FreeRDP
+
+  The Flatpak granted the SSH agent with --filesystem=xdg-run/ssh-auth, a path the agent socket does not occupy; the proper finish arg is --socket=ssh-auth, which Flatpak documents for flatpak run(1) and which exports SSH_AUTH_SOCK into the sandbox. FreeRDP cannot be added honestly: the bundle needs xfreerdp3, the org.gnome.Platform runtime does not ship it, and a module requires pinned upstream source data (archive URL plus published sha256, or a git URL with tag and commit) that the repository does not carry and that cannot be verified offline. The manifest therefore states the limitation instead of a guessed source, scripts/package-flatpak.sh warns at build time when no freerdp module is present, and the new packaging/flatpak/README.md records that RDP is unavailable there, which permissions already exist, and exactly what a module would need plus how to verify it. README, the L12 backlog entry and the audit-remediation list now say the same.
+
+  - `README.md`
+  - `blueprint/audit-remediation.md`
+  - `blueprint/backlog.md`
+  - `packaging/flatpak/org.mremoteng.go.yml`
+  - `packaging/flatpak/README.md`
+  - `scripts/package-flatpak.sh`
+  - _2026-12-12 19:35:12 UTC — opencode_
+- Split the inheritance field copy and XML deserializer into focused helpers
+
+  Pure refactoring of the two remaining functions in scope longer than 50 lines, with no behaviour change. InheritanceFlags.apply in internal/connection/inheritance.go keeps its exact field-by-field flag loop but delegates to applyAppearance, applyConnection, applyProtocol, applyRDPSession, applyRDGateway, applyDisplay, applyRedirection, applyMisc and applyVNC, grouped by the sections of the flag and value structs. The helpers stay non-reflective and take pointers, because passing the 700-byte ConnectionValues and the flag set by value at every call measured about 25 percent slower per Effective (benchmark unchanged at roughly 400 ns with zero allocations). The assignment set and order are identical to the previous code, verified against HEAD. Deserialize in internal/serialize/xml/deserialize.go now delegates envelope parsing and root validation to unmarshalEnvelope, Protected-attribute authentication to openDocumentCipher, and full-file payload handling to documentNodes; error values and wrapping text are unchanged, so XML attribute handling, version support and C# field parity are untouched. Existing characterization tests (the per-flag reflection test and the deserializer error-path tests) cover both functions; no tests needed to be added.
+
+  - `internal/connection/inheritance.go`
+  - `internal/serialize/xml/deserialize.go`
+  - _2026-12-12 19:35:24 UTC — opencode-2_
+- Keep stalled input and output floods from freezing terminal sessions
+
+  SSH, Telnet, RAW, rlogin and serial input and SSH resizes are written by a per-session goroutine in order, with queued input bounded at 1 MiB (an idle session accepts a paste of any size). Session transports close without blocking the window for more than 200 ms. Terminal output waiting to be drawn is bounded at 32 KiB, after which the reader blocks.
+
+  - `internal/ui/backpressure_test.go`
+  - `internal/ui/helpers_test.go`
+  - `internal/ui/inputqueue.go`
+  - `internal/ui/session.go`
+  - `internal/ui/session_test.go`
+  - `internal/ui/sessionstate.go`
+  - `internal/ui/stream.go`
+  - `internal/ui/stream_test.go`
+  - `internal/ui/terminal_test.go`
+  - _2026-12-12 19:44:38 UTC — claude-code-2_
+- Update the remediation plan after the terminal, Flatpak and refactoring units
+
+  Marks R12-R14 done and lists what stays open.
+
+  - `blueprint/audit-remediation.md`
+  - _2026-12-12 19:45:04 UTC — claude-code_
+- Bump version to 0.6.16-linux-preview
+
+  Release with the terminal, Flatpak and refactoring changes.
+
+  - `VERSION`
+  - _2026-12-12 19:59:56 UTC — claude-code_
+- Change the master password or reset the credential vault from the UI
+
+  Changing re-encrypts with a fresh salt and keeps the secrets. Resetting needs the word RESET and renames the old file instead of deleting it.
+
+  - `internal/vault/admin.go`
+  - `internal/vault/admin_test.go`
+  - `internal/vault/vault.go`
+  - `internal/ui/vault.go`
+  - `internal/ui/vault_admin.go`
+  - `internal/ui/vault_admin_test.go`
+  - `README.md`
+  - _2026-12-12 20:11:26 UTC — claude-code_
+- Bump version to 0.6.17-linux-preview
+
+  Release with the vault upkeep actions.
+
+  - `VERSION`
+  - _2026-12-12 20:21:50 UTC — claude-code_
 
 ## 2026-12-04
 

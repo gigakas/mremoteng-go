@@ -41,6 +41,11 @@ var ErrEmptyPassword = errors.New("security: empty password")
 // minimum accepted by mRemoteNG's Pkcs5S2KeyGenerator.
 var ErrInvalidIterations = errors.New("security: PBKDF2 iterations must be at least 1000")
 
+// ErrIterationsTooHigh is returned when a connection file asks for more PBKDF2
+// iterations than MaxKDFIterations. Such a value cannot come from mRemoteNG and
+// would otherwise make key derivation run for an unbounded time.
+var ErrIterationsTooHigh = errors.New("security: PBKDF2 iterations must not exceed 1000000")
+
 // compile-time interface checks.
 var (
 	_ Provider = (*AEAD)(nil)

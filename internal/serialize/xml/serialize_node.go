@@ -4,6 +4,7 @@ import (
 	"bytes"
 	stdxml "encoding/xml"
 	"fmt"
+	"unicode"
 
 	"github.com/mRemoteNG/mremoteng-go/internal/connection"
 	"github.com/mRemoteNG/mremoteng-go/internal/security"
@@ -253,7 +254,9 @@ func lowerFirst(value string) string {
 	if value == "" {
 		return ""
 	}
-	return string(value[0]+('a'-'A')) + value[1:]
+	runes := []rune(value)
+	runes[0] = unicode.ToLower(runes[0])
+	return string(runes)
 }
 
 func filteredString(value string, include bool) string {

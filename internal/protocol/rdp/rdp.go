@@ -176,15 +176,12 @@ func Launch(target Target, options Options) (*Session, error) {
 		return nil, fmt.Errorf("rdp: stdin pipe: %w", err)
 	}
 	session := &Session{cmd: cmd, done: make(chan struct{}), started: time.Now()}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, fmt.Errorf("rdp: stdout pipe: %w", err)
-	}
-	cmd.Stderr = cmd.Stdout
+	// A writer rather than a pipe: Wait returns only once all output arrived.
+	cmd.Stdout, cmd.Stderr = session, session
+	cmd.WaitDelay = drainDelay
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("rdp: start %s: %w", executable, err)
 	}
-	go session.collect(stdout)
 	go func() {
 		// Credentials are sent once; FreeRDP prompts on its own if it needs more.
 		_, _ = io.WriteString(stdin, options.Password+"\n")
@@ -195,25 +192,22 @@ func Launch(target Target, options Options) (*Session, error) {
 	return session, nil
 }
 
-// collect keeps the client output for diagnostics, bounded to the last 8 KiB.
-func (s *Session) collect(r io.Reader) {
-	buffer := make([]byte, 4096)
-	for {
-		n, err := r.Read(buffer)
-		if n > 0 {
-			s.mu.Lock()
-			s.output.Write(buffer[:n])
-			if s.output.Len() > 8*1024 {
-				trimmed := s.output.Bytes()[s.output.Len()-8*1024:]
-				s.output.Reset()
-				s.output.Write(trimmed)
-			}
-			s.mu.Unlock()
-		}
-		if err != nil {
-			return
-		}
+// outputLimit is how much of the client output is kept for diagnostics.
+const outputLimit = 8 * 1024
+
+// drainDelay bounds the wait for output after the process exited, in case
+// something it started still holds the pipe open.
+const drainDelay = 2 * time.Second
+
+// Write appends process output, keeping the last outputLimit bytes.
+func (s *Session) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.output.Write(p)
+	if excess := s.output.Len() - outputLimit; excess > 0 {
+		s.output.Next(excess)
 	}
+	return len(p), nil
 }
 
 // Output returns the captured client output.

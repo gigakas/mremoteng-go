@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 // executableName is the helper this package looks for.
@@ -70,14 +71,12 @@ func Launch(windowID uint64, url string, options Options) (*Session, error) {
 	// setups where DMA-BUF rendering fails silently.
 	cmd.Env = sanitizedEnv(os.Environ(), "GDK_BACKEND=x11", "WEBKIT_DISABLE_DMABUF_RENDERER=1")
 	session := &Session{cmd: cmd, done: make(chan struct{})}
-	output, err := cmd.StderrPipe()
-	if err != nil {
-		return nil, fmt.Errorf("webview: stderr pipe: %w", err)
-	}
+	// A writer rather than a pipe: Wait returns only once all output arrived.
+	cmd.Stderr = session
+	cmd.WaitDelay = drainDelay
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("webview: start %s: %w", executable, err)
 	}
-	go session.collect(output)
 	go func() {
 		session.err = cmd.Wait()
 		close(session.done)
@@ -85,25 +84,22 @@ func Launch(windowID uint64, url string, options Options) (*Session, error) {
 	return session, nil
 }
 
-// collect keeps the helper's diagnostics, bounded to the last 8 KiB.
-func (s *Session) collect(reader interface{ Read([]byte) (int, error) }) {
-	buffer := make([]byte, 2048)
-	for {
-		count, err := reader.Read(buffer)
-		if count > 0 {
-			s.mu.Lock()
-			s.output.Write(buffer[:count])
-			if s.output.Len() > 8*1024 {
-				trimmed := s.output.Bytes()[s.output.Len()-8*1024:]
-				s.output.Reset()
-				s.output.Write(trimmed)
-			}
-			s.mu.Unlock()
-		}
-		if err != nil {
-			return
-		}
+// outputLimit is how much of the helper output is kept for diagnostics.
+const outputLimit = 8 * 1024
+
+// drainDelay bounds the wait for output after the process exited, in case
+// something it started still holds the pipe open.
+const drainDelay = 2 * time.Second
+
+// Write appends process output, keeping the last outputLimit bytes.
+func (s *Session) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.output.Write(p)
+	if excess := s.output.Len() - outputLimit; excess > 0 {
+		s.output.Next(excess)
 	}
+	return len(p), nil
 }
 
 // sanitizedEnv copies env, drops variables that a snap/VS Code context injects

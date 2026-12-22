@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -213,7 +214,13 @@ func traceResize(size fyne.Size, cols, rows int) {
 	if os.Getenv("MRE_TRACE_RESIZE") == "" {
 		return
 	}
-	file, err := os.OpenFile("/tmp/mremoteng-resize.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	// The per-user cache, not /tmp: a fixed name there can be pre-created by
+	// another user of the machine.
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return
+	}
+	file, err := os.OpenFile(filepath.Join(cache, "mremoteng-resize.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return
 	}

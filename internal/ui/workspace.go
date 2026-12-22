@@ -249,7 +249,7 @@ func (w *workspace) renameFolder(old, to string) error {
 			nextProfiles[i].Folder = replaceFolderPrefix(profile.Folder, old, to)
 		}
 	}
-	return w.commit(nextProfiles, nextFolders)
+	return w.commitFolders(nextProfiles, nextFolders, w.rebaseSettings(old, to))
 }
 
 // deleteFolder removes a folder and every profile inside it.
@@ -268,7 +268,7 @@ func (w *workspace) deleteFolder(folder string) error {
 		}
 		nextFolders = append(nextFolders, existing)
 	}
-	return w.commit(nextProfiles, nextFolders)
+	return w.commitFolders(nextProfiles, nextFolders, w.rebaseSettings(folder, ""))
 }
 
 // renameProfile stores an edited profile without touching the folder list: a
@@ -316,7 +316,14 @@ func (w *workspace) importInto(incoming []profiles.Profile, incomingFolders []st
 		added++
 	}
 	nextFolders = unionFolders(nextFolders, incomingFolders)
-	if err := w.commit(nextProfiles, nextFolders); err != nil {
+	// Replacing starts over: defaults or an order left under the same paths
+	// would apply to connections that never asked for them.
+	if replace {
+		err = w.commitFolders(nextProfiles, nextFolders, folderSettings{collapsed: map[string]bool{}})
+	} else {
+		err = w.commit(nextProfiles, nextFolders)
+	}
+	if err != nil {
 		return 0, 0, err
 	}
 	return added, skipped, nil

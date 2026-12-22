@@ -55,9 +55,16 @@ func (p *sessionPanel) connectStream() {
 	resolved := p.screen.resolve(p.profile)
 	address := net.JoinHostPort(resolved.Host, strconv.Itoa(resolved.Port))
 	config := telnetclient.Config{Mode: mode, Username: resolved.Username, Timeout: 10 * time.Second}
+	attempt := p.beginAttempt()
 	go func() {
 		session, err := p.screen.dialStream(address, config)
 		runOnUI(func() {
+			if p.stale(attempt) {
+				if err == nil {
+					discard(session, nil)
+				}
+				return
+			}
 			if err != nil {
 				p.setConnected(false)
 				p.setProblem(string(mode) + " connection failed: " + err.Error())
@@ -71,21 +78,22 @@ func (p *sessionPanel) connectStream() {
 // startStream installs the terminal view over the byte stream.
 func (p *sessionPanel) startStream(session streamSession, label string) {
 	p.stream = session
-	p.term = newTermWidget(80, 24, func(data []byte) {
+	input := p.startInput(func(data []byte) {
 		// A write error means the stream closed; the read pump reports that.
 		_, _ = session.Write(data)
 	}, nil)
+	p.term = newTermWidget(80, 24, p.queueInput(input), nil)
 	// Same setup as an SSH terminal: clipboard, interrupt and zoom wiring, and
 	// the theme override that makes zoom affect only the console.
 	p.wireTerminal(p.term)
 	p.installTerminal()
 	p.setConnected(true)
 	p.setStatus(label + " session with " + p.profile.Host + " connected. The terminal has no remote pty, so some full-screen programs may misbehave.")
-	go p.readStream(session)
+	go p.readStream(session, input.done)
 }
 
-func (p *sessionPanel) readStream(session streamSession) {
-	pumpBytes(session, p.applyOutput, func() { p.streamClosed(session) })
+func (p *sessionPanel) readStream(session streamSession, stop <-chan struct{}) {
+	pumpBytes(session, stop, p.applyOutput, func() { p.streamClosed(session) })
 }
 
 func (p *sessionPanel) streamClosed(session streamSession) {
@@ -93,6 +101,7 @@ func (p *sessionPanel) streamClosed(session streamSession) {
 		return
 	}
 	p.stream = nil
+	p.endTransport(session)
 	p.setConnected(false)
 	p.setStatus("Session closed.")
 }

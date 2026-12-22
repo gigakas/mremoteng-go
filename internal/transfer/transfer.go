@@ -29,8 +29,16 @@ type Preview struct {
 	Folders     []string
 	Unsupported int
 	Dropped     int
-	// Encrypted reports that the source XML declared protection.
+	// Encrypted reports that the source XML needed a password of its own. Every
+	// XML file carries an encrypted Protected marker, so its presence says nothing.
 	Encrypted bool
+}
+
+// ExportResult is an encoded export together with the profiles it skipped
+// because the connection model has no counterpart for their protocol.
+type ExportResult struct {
+	Data    []byte
+	Skipped []profiles.Profile
 }
 
 // ErrNeedPassword means the file is protected and no usable password was given.
@@ -48,7 +56,7 @@ func ReadXML(data []byte, password string) (Preview, error) {
 		}
 		return Preview{Format: FormatXML}, err
 	}
-	preview := Preview{Format: FormatXML, Encrypted: document.Metadata.Protected != "" && document.Metadata.Protected != "ThisIsNotProtected"}
+	preview := Preview{Format: FormatXML, Encrypted: password != ""}
 	preview.collect(document.Root, "")
 	return preview, nil
 }
@@ -120,6 +128,7 @@ func importedProfile(values connection.ConnectionValues, protocol profiles.Proto
 		Host:     strings.TrimSpace(values.Hostname),
 		Port:     port,
 		Username: strings.TrimSpace(values.Username),
+		Domain:   strings.TrimSpace(values.Domain),
 	}
 	if profile.Name == "" {
 		profile.Name = "Imported connection"
@@ -159,77 +168,157 @@ func sanitizeSegment(name string) string {
 	return name
 }
 
-// nativeProtocol maps mRemoteNG protocol names to the two protocols the
-// application can actually use.
+// nativeProtocol maps mRemoteNG protocol names to the native protocols they
+// correspond to. A protocol without a native counterpart stays unsupported.
 func nativeProtocol(protocol connection.ProtocolType) (profiles.Protocol, bool) {
 	switch protocol {
 	case connection.ProtocolSSH1, connection.ProtocolSSH2, connection.ProtocolTerminal:
 		return profiles.SSH, true
 	case connection.ProtocolRDP:
 		return profiles.RDP, true
+	case connection.ProtocolVNC:
+		return profiles.VNC, true
+	case connection.ProtocolTelnet:
+		return profiles.TELNET, true
+	case connection.ProtocolRAW:
+		return profiles.RAW, true
+	case connection.ProtocolRlogin:
+		return profiles.RLOGIN, true
+	case connection.ProtocolHTTP:
+		return profiles.HTTP, true
+	case connection.ProtocolSerial:
+		return profiles.SERIAL, true
 	default:
 		return "", false
 	}
 }
 
 // WriteXML exports profiles and folders as a v2.8 connection file. An empty
-// password produces an unprotected file.
-func WriteXML(all []profiles.Profile, folders []string, password string) ([]byte, error) {
-	root, err := buildTree(all, folders)
+// password produces an unprotected file. Folder defaults are applied to
+// inherited values; ExportXML additionally reports skipped profiles.
+func WriteXML(all []profiles.Profile, folders []string, password string, defaults ...profiles.FolderDefault) ([]byte, error) {
+	result, err := ExportXML(all, folders, password, defaults)
 	if err != nil {
 		return nil, err
+	}
+	return result.Data, nil
+}
+
+// ExportXML writes the same file as WriteXML and reports the profiles whose
+// protocol has no counterpart in the connection model; they are left out rather
+// than exported as a different protocol.
+func ExportXML(all []profiles.Profile, folders []string, password string, defaults []profiles.FolderDefault) (ExportResult, error) {
+	root, skipped, err := buildTree(all, folders, defaults)
+	if err != nil {
+		return ExportResult{}, err
 	}
 	document := &connectionxml.Document{Root: root, Metadata: connectionxml.Metadata{Name: "Connections", ConfVersion: "2.8"}}
-	return connectionxml.Serialize(document, connectionxml.SerializeOptions{Password: []byte(password)})
+	data, err := connectionxml.Serialize(document, connectionxml.SerializeOptions{Password: []byte(password)})
+	if err != nil {
+		return ExportResult{Skipped: skipped}, err
+	}
+	return ExportResult{Data: data, Skipped: skipped}, nil
 }
 
-// WriteCSV exports profiles and folders in the mRemoteNG CSV layout.
-func WriteCSV(all []profiles.Profile, folders []string) ([]byte, error) {
-	root, err := buildTree(all, folders)
+// WriteCSV exports profiles and folders in the mRemoteNG CSV layout. Folder
+// defaults are applied to inherited values; ExportCSV additionally reports
+// skipped profiles.
+func WriteCSV(all []profiles.Profile, folders []string, defaults ...profiles.FolderDefault) ([]byte, error) {
+	result, err := ExportCSV(all, folders, defaults)
 	if err != nil {
 		return nil, err
 	}
-	return csv.Serialize(root, csv.SerializeOptions{})
+	return result.Data, nil
 }
 
-// buildTree recreates a connection tree from native profiles and folders.
-func buildTree(all []profiles.Profile, folders []string) (*connection.ContainerInfo, error) {
+// ExportCSV writes the same file as WriteCSV and reports the profiles whose
+// protocol has no counterpart in the connection model.
+func ExportCSV(all []profiles.Profile, folders []string, defaults []profiles.FolderDefault) (ExportResult, error) {
+	root, skipped, err := buildTree(all, folders, defaults)
+	if err != nil {
+		return ExportResult{}, err
+	}
+	data, err := csv.Serialize(root, csv.SerializeOptions{})
+	if err != nil {
+		return ExportResult{}, err
+	}
+	return ExportResult{Data: data, Skipped: skipped}, nil
+}
+
+// buildTree recreates a connection tree from native profiles and folders. The
+// folder defaults are applied first so an inherited value is exported resolved.
+func buildTree(all []profiles.Profile, folders []string, defaults []profiles.FolderDefault) (*connection.ContainerInfo, []profiles.Profile, error) {
 	root, err := connection.NewRootInfo()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	containers := map[string]*connection.ContainerInfo{"": root}
 	for _, folder := range folders {
 		if _, err := ensureContainer(root, containers, folder); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
+	var skipped []profiles.Profile
 	for _, profile := range all {
-		parent, err := ensureContainer(root, containers, profile.Folder)
-		if err != nil {
-			return nil, err
+		protocol, mapped := treeProtocol(profile.Protocol)
+		if !mapped {
+			skipped = append(skipped, profile)
+			continue
 		}
-		info, err := connection.NewConnectionInfoWithID(profile.ID)
-		if err != nil {
-			return nil, err
-		}
-		info.Raw.Name = profile.Name
-		info.Raw.Hostname = profile.Host
-		info.Raw.Port = profile.Port
-		info.Raw.Username = profile.Username
-		info.Raw.Protocol = treeProtocol(profile.Protocol)
-		if err := parent.AddChild(info); err != nil {
-			return nil, err
+		if err := addProfile(root, containers, profiles.Resolve(profile, defaults), protocol); err != nil {
+			return nil, nil, err
 		}
 	}
-	return root, nil
+	return root, skipped, nil
 }
 
-func treeProtocol(protocol profiles.Protocol) connection.ProtocolType {
-	if protocol == profiles.RDP {
-		return connection.ProtocolRDP
+// addProfile places one resolved profile under its folder.
+func addProfile(root *connection.ContainerInfo, containers map[string]*connection.ContainerInfo, profile profiles.Profile, protocol connection.ProtocolType) error {
+	parent, err := ensureContainer(root, containers, profile.Folder)
+	if err != nil {
+		return err
 	}
-	return connection.ProtocolSSH2
+	info, err := connection.NewConnectionInfoWithID(profile.ID)
+	if err != nil {
+		return err
+	}
+	port := profile.Port
+	if port == 0 {
+		// An inherited port with no folder default would otherwise be exported unset.
+		port = profiles.DefaultPort(profile.Protocol)
+	}
+	info.Raw.Name = profile.Name
+	info.Raw.Hostname = profile.Host
+	info.Raw.Port = port
+	info.Raw.Username = profile.Username
+	info.Raw.Domain = profile.Domain
+	info.Raw.Protocol = protocol
+	return parent.AddChild(info)
+}
+
+// treeProtocol maps a native protocol to the connection protocol that matches
+// it, and reports false when the connection model has no counterpart.
+func treeProtocol(protocol profiles.Protocol) (connection.ProtocolType, bool) {
+	switch protocol {
+	case profiles.SSH:
+		return connection.ProtocolSSH2, true
+	case profiles.RDP:
+		return connection.ProtocolRDP, true
+	case profiles.VNC:
+		return connection.ProtocolVNC, true
+	case profiles.TELNET:
+		return connection.ProtocolTelnet, true
+	case profiles.RAW:
+		return connection.ProtocolRAW, true
+	case profiles.RLOGIN:
+		return connection.ProtocolRlogin, true
+	case profiles.HTTP:
+		return connection.ProtocolHTTP, true
+	case profiles.SERIAL:
+		return connection.ProtocolSerial, true
+	default:
+		return "", false
+	}
 }
 
 // ensureContainer returns the container for a folder path, creating it and its
