@@ -117,6 +117,23 @@
 
   - `VERSION`
   - _2026-12-29 11:18:02 UTC — opencode_
+- Add keyboard shortcuts for terminal panes
+
+  With a terminal pane focused, use Ctrl+Shift+Right or Ctrl+Shift+Down to split it and Ctrl+Shift+W to close it. Show the shortcuts in View and Help without taking text selection shortcuts from the connection editor.
+
+  - `internal/ui/panes.go`
+  - `internal/ui/panes_test.go`
+  - `internal/ui/session.go`
+  - `internal/ui/shell.go`
+  - `internal/ui/terminal.go`
+  - `internal/ui/terminal_input.go`
+  - _2026-12-29 11:25:59 UTC — opencode_
+- Release 0.6.24-linux-preview
+
+  Ship keyboard shortcuts for splitting and closing focused terminal panes.
+
+  - `VERSION`
+  - _2026-12-29 11:27:01 UTC — opencode_
 
 ## 2026-12-22
 

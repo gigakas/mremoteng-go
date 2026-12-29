@@ -72,6 +72,8 @@ type termWidget struct {
 	onCopy func(string)
 	// onInterrupt sends Ctrl-C to the session.
 	onInterrupt func()
+	// onPaneShortcut reports whether the pane handled a Ctrl+Shift shortcut.
+	onPaneShortcut func(fyne.KeyName) bool
 	// autoFocus asks the first layout pass to take the keyboard: focusing before
 	// the widget is rendered is dropped by the driver.
 	autoFocus bool

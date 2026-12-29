@@ -594,6 +594,9 @@ func (p *sessionPanel) wireTerminal(term *termWidget) {
 		p.setStatus("Selection copied to the clipboard.")
 	}
 	term.onInterrupt = func() { term.sendBytes([]byte{0x03}) }
+	if splittable(p.profile.Protocol) {
+		term.onPaneShortcut = p.handlePaneShortcut
+	}
 }
 
 // copyTerminalScreen copies the terminal contents to the clipboard.

@@ -327,9 +327,9 @@ func (s *screen) menu() *fyne.MainMenu {
 		fyne.NewMenuItem("Terminal zoom out", func() { s.zoomFocusedTerminal(-2) }),
 		fyne.NewMenuItem("Terminal zoom reset", s.resetFocusedTerminalZoom),
 		fyne.NewMenuItemSeparator(),
-		fyne.NewMenuItem("Split pane right", func() { s.splitFocusedPane(true) }),
-		fyne.NewMenuItem("Split pane down", func() { s.splitFocusedPane(false) }),
-		fyne.NewMenuItem("Close pane", s.closeFocusedPane),
+		fyne.NewMenuItem("Split pane right ("+splitRightKeys+")", func() { s.splitFocusedPane(true) }),
+		fyne.NewMenuItem("Split pane down ("+splitDownKeys+")", func() { s.splitFocusedPane(false) }),
+		fyne.NewMenuItem("Close pane ("+closePaneKeys+")", s.closeFocusedPane),
 		fyne.NewMenuItem("Rename tab", s.requestRenameTab),
 		fyne.NewMenuItem("Rename group", s.requestRenameGroup),
 		fyne.NewMenuItemSeparator(),
@@ -558,7 +558,9 @@ func (s *screen) showKeyboardShortcuts() {
 		"  Ctrl+C / Ctrl+D   Use the terminal buttons (modifiers are limited)",
 		"",
 		"View",
-		"  Split pane right / down, Close pane (View menu)",
+		"  " + splitRightKeys + "    Split pane to the right",
+		"  " + splitDownKeys + "     Split pane below",
+		"  " + closePaneKeys + "        Close focused pane",
 		"  Toggle connections / Config / Notifications",
 		"  " + fullScreenSidebarShortcut + "     Toggle connections panel in full screen",
 		"  F2                Rename the selected tab or group",
@@ -576,7 +578,7 @@ func (s *screen) showKeyboardShortcuts() {
 		label,
 		container.NewHBox(layout.NewSpacer(), close),
 	)
-	popup = s.showModal(content, fyne.NewSize(560, 400))
+	popup = s.showModal(content, fyne.NewSize(560, 450))
 }
 
 func (s *screen) showAbout() {

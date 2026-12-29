@@ -245,6 +245,10 @@ func (t *termWidget) TypedShortcut(shortcut fyne.Shortcut) {
 			t.sendBytes([]byte(content))
 		}
 	case *desktop.CustomShortcut:
+		if typed.Modifier == fyne.KeyModifierControl|fyne.KeyModifierShift &&
+			t.onPaneShortcut != nil && t.onPaneShortcut(typed.KeyName) {
+			return
+		}
 		if typed.Modifier&fyne.KeyModifierControl == 0 {
 			return
 		}

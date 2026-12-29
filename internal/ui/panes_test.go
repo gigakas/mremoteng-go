@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
 
 	"github.com/mRemoteNG/mremoteng-go/internal/profiles"
 )
@@ -56,6 +58,40 @@ func TestSplitPane_Nested_BuildsAThreePaneLayout(t *testing.T) {
 
 	if got := len(s.tabPanels(panel.profile.ID)); got != 3 {
 		t.Fatalf("panes = %d, want 3", got)
+	}
+}
+
+func TestPaneShortcuts_TerminalInput_SplitsAndClosesTheTargetPane(t *testing.T) {
+	s, first := openSplitTestTab(t)
+	var sent []byte
+	first.term = newTermWidget(80, 24, func(data []byte) { sent = append(sent, data...) }, nil)
+	first.wireTerminal(first.term)
+	first.term.TypedShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyW, Modifier: fyne.KeyModifierControl})
+	if string(sent) != "\x17" {
+		t.Fatal("plain Ctrl+W should still reach the shell")
+	}
+	send := func(term *termWidget, key fyne.KeyName) {
+		term.TypedShortcut(&desktop.CustomShortcut{
+			KeyName:  key,
+			Modifier: fyne.KeyModifierControl | fyne.KeyModifierShift,
+		})
+	}
+	send(first.term, fyne.KeyRight)
+	root := first.pane.root()
+	if root.b == nil || !root.sideBySide {
+		t.Fatal("the right shortcut should place a pane beside the first")
+	}
+	right := root.b.panel
+	right.term = newTermWidget(80, 24, nil, nil)
+	right.wireTerminal(right.term)
+	send(right.term, fyne.KeyDown)
+	if root.b.b == nil || root.b.sideBySide {
+		t.Fatal("the down shortcut should split the right pane vertically")
+	}
+	send(right.term, fyne.KeyW)
+	panes := s.tabPanels(first.profile.ID)
+	if len(panes) != 2 || panes[0] != first || panes[1] == right {
+		t.Fatal("the close shortcut should remove only the pane that received it")
 	}
 }
 

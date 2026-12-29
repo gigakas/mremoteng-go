@@ -7,6 +7,12 @@ import (
 	"github.com/mRemoteNG/mremoteng-go/internal/profiles"
 )
 
+const (
+	splitRightKeys = "Ctrl+Shift+Right"
+	splitDownKeys  = "Ctrl+Shift+Down"
+	closePaneKeys  = "Ctrl+Shift+W"
+)
+
 // paneNode is one cell of a tab's tmux-style layout: a leaf shows one session
 // panel, a split shows two child nodes side by side or stacked. view is the
 // stack that displays the node, so a leaf can turn into a split (and back) in
@@ -188,6 +194,25 @@ func (s *screen) focusedPanel() *sessionPanel {
 
 func (s *screen) splitFocusedPane(sideBySide bool) { s.splitPane(s.focusedPanel(), sideBySide) }
 func (s *screen) closeFocusedPane()                { s.closePane(s.focusedPanel()) }
+
+// handlePaneShortcut runs from the terminal that received the key, so other
+// widgets keep their own shortcuts and a split acts on the correct pane.
+func (p *sessionPanel) handlePaneShortcut(key fyne.KeyName) bool {
+	if p.screen.modalDepth != 0 {
+		return false
+	}
+	switch key {
+	case fyne.KeyRight:
+		p.screen.splitPane(p, true)
+	case fyne.KeyDown:
+		p.screen.splitPane(p, false)
+	case fyne.KeyW:
+		p.screen.closePane(p)
+	default:
+		return false
+	}
+	return true
+}
 
 // layoutOf turns a tab's pane tree into the stored shape, or nil when the tab is a
 // single pane and there is nothing to remember.
