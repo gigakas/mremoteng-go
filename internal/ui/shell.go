@@ -30,6 +30,8 @@ const (
 	discardTitle    = "Discard changes?"
 
 	fullScreenSidebarShortcut = "Ctrl+Shift+F3"
+	windowedSidebarHint       = "Show or hide the connection tree"
+	fullScreenSidebarHint     = "Press " + fullScreenSidebarShortcut + " to toggle the connections panel."
 )
 
 // Store is the persistence surface the window needs; tests substitute it.
@@ -212,7 +214,7 @@ func (s *screen) build() fyne.CanvasObject {
 	// so the tabs and terminal own the full height. An icon alone does not say
 	// which panel it toggles, so each carries a tooltip; the View menu keeps the
 	// labelled entries as well.
-	s.sidebarButton = newHintButton(theme.MenuIcon(), "Show or hide the connection tree", s.toggleSidebar, s.hint)
+	s.sidebarButton = newHintButton(theme.MenuIcon(), windowedSidebarHint, s.toggleSidebar, s.hint)
 	s.sidebarButton.Importance = widget.LowImportance
 	s.configButton = newHintButton(theme.SettingsIcon(), "Show or hide the Config panel", s.toggleProperties, s.hint)
 	s.configButton.Importance = widget.LowImportance
@@ -360,9 +362,11 @@ func (s *screen) sidebarMenuItem() *fyne.MenuItem {
 	return item
 }
 
-// toggleSidebar controls the panel from the menu and status bar in windowed mode.
+// toggleSidebar toggles the panel in windowed mode and explains the shortcut
+// when the status-bar icon is clicked in full screen.
 func (s *screen) toggleSidebar() {
 	if s.win.FullScreen() {
+		s.setStatus(fullScreenSidebarHint)
 		return
 	}
 	s.setSidebarCollapsed(!s.sidebarCollapsed)
@@ -773,14 +777,12 @@ func (s *screen) toggleFullScreen() {
 	if full {
 		s.windowedSidebarCollapsed = s.sidebarCollapsed
 		s.setSidebarCollapsed(true)
-		s.sidebarButton.Hide()
-		s.bottom.Refresh()
+		s.sidebarButton.tip = fullScreenSidebarHint
 		s.setStatus("Full screen. " + fullScreenSidebarShortcut + " shows the connections panel; F11 exits full screen.")
 		return
 	}
 	s.setSidebarCollapsed(s.windowedSidebarCollapsed)
-	s.sidebarButton.Show()
-	s.bottom.Refresh()
+	s.sidebarButton.tip = windowedSidebarHint
 	s.setStatus("Left full screen.")
 }
 
