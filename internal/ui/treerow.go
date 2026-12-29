@@ -48,7 +48,7 @@ func (b *protocolBadge) Set(protocol profiles.Protocol) {
 		b.letter, b.bg = "R", rdpBadgeColor
 	case profiles.VNC:
 		b.letter, b.bg = "V", vncBadgeColor
-	case profiles.TELNET, profiles.RAW, profiles.RLOGIN:
+	case profiles.TELNET, profiles.RAW, profiles.RLOGIN, localTerminalProtocol:
 		b.letter, b.bg = "T", termBadgeColor
 	case profiles.HTTP:
 		b.letter, b.bg = "W", webBadgeColor
@@ -208,7 +208,7 @@ func (r *treeRow) DragEnd() {
 	if math.Hypot(float64(delta.DX), float64(delta.DY)) < dragThreshold {
 		return
 	}
-	if r.screen == nil || r.kind != rowConnection || r.uid == "" {
+	if r.screen == nil || r.kind != rowConnection || r.uid == "" || r.uid == localTerminalUID {
 		return
 	}
 	if point == (fyne.Position{}) {

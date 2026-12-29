@@ -19,6 +19,7 @@ func (s *screen) registerControlShortcuts() {
 	if canvas == nil {
 		return
 	}
+	canvas.SetOnTypedKey(s.handleWindowKey)
 	for key := range controlCodes {
 		if handledByFyne[key] {
 			continue
@@ -62,6 +63,22 @@ func (s *screen) registerControlShortcuts() {
 	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyDelete}, func(fyne.Shortcut) { s.deleteTreeSelection() })
 	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyReturn}, func(fyne.Shortcut) { s.handleEnter() })
 	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyEnter}, func(fyne.Shortcut) { s.handleEnter() })
+}
+
+// Plain F2 goes through the canvas only when a widget has not taken keyboard
+// focus. In particular, a focused session still receives its own function keys.
+func (s *screen) handleWindowKey(event *fyne.KeyEvent) {
+	if event.Name != fyne.KeyF2 || s.modalDepth != 0 || s.win.Canvas().Focused() != nil {
+		return
+	}
+	tab := s.renameKeyTab
+	if tab != nil && tab == s.localTerminalGroup && tab == s.tabs.Selected() {
+		s.requestRenameGroup()
+		return
+	}
+	if tab != nil && tab == s.selectedSessionTab() && s.selectedPanel() != nil {
+		s.requestRenameTab()
+	}
 }
 
 // sendKeySequenceToFocused writes raw bytes to the focused terminal. It is how keys the

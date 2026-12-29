@@ -1,8 +1,12 @@
 package ui
 
 import (
+	"strings"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/widget"
+
 	"github.com/mRemoteNG/mremoteng-go/internal/profiles"
 )
 
@@ -11,6 +15,11 @@ import (
 // tabSelected keeps an embedded RDP window visible only on its own tab; Fyne
 // tabs share one X11 window, so an orphaned child would cover the whole app.
 func (s *screen) tabSelected(item *container.TabItem) {
+	s.renameKeyTab = item
+	focusTerminal := s.terminalFocused()
+	if item == s.localTerminalGroup && s.localTerminals != nil {
+		item = s.localTerminals.Selected()
+	}
 	s.applyEmbeddedVisibility(item)
 	s.applyTerminalVisibility(item)
 	for id := range s.panels {
@@ -18,11 +27,14 @@ func (s *screen) tabSelected(item *container.TabItem) {
 			continue
 		}
 		s.highlightTabConnection(id)
-		for _, panel := range s.tabPanels(id) {
-			if panel.term != nil {
-				// The terminal of the selected tab owns the keyboard.
-				panel.term.focus()
-				break
+		// Clicking a tab header clears widget focus. Leave it there for
+		// window shortcuts; programmatic switches from a terminal keep it.
+		if focusTerminal {
+			for _, panel := range s.tabPanels(id) {
+				if panel.term != nil {
+					panel.term.focus()
+					break
+				}
 			}
 		}
 	}
@@ -37,6 +49,10 @@ func (s *screen) highlightTabConnection(id string) {
 	if s.index == nil || s.selected == id {
 		return
 	}
+	if s.panels[id].profile.Protocol == localTerminalProtocol && !s.isDirty() {
+		s.selectLocalTerminal()
+		return
+	}
 	uid := connectionUID(id)
 	profile, listed := s.index.profiles[uid]
 	if !listed || s.isDirty() {
@@ -47,6 +63,22 @@ func (s *screen) highlightTabConnection(id string) {
 }
 
 func (s *screen) tabClosed(item *container.TabItem) {
+	if item == s.localTerminalGroup && s.localTerminals != nil {
+		s.closeLocalTerminalGroup()
+	} else {
+		s.forgetSessionTab(item)
+	}
+	if len(s.tabs.Items) == 0 {
+		s.tabs.Append(s.welcome)
+		s.tabs.Select(s.welcome)
+	}
+	s.rememberSessions()
+}
+
+func (s *screen) forgetSessionTab(item *container.TabItem) {
+	if s.renameKeyTab == item {
+		s.renameKeyTab = s.selectedSessionTab()
+	}
 	for id, tab := range s.openTabs {
 		if tab == item {
 			// Closing a session tab ends its session, which removes the embedded
@@ -56,18 +88,15 @@ func (s *screen) tabClosed(item *container.TabItem) {
 			}
 			delete(s.openTabs, id)
 			delete(s.panels, id)
+			delete(s.tabTitles, item)
+			return
 		}
 	}
-	if len(s.tabs.Items) == 0 {
-		s.tabs.Append(s.welcome)
-		s.tabs.Select(s.welcome)
-	}
-	s.rememberSessions()
 }
 
 func (s *screen) openSessionTab(profile profiles.Profile) {
 	if tab, ok := s.openTabs[profile.ID]; ok {
-		tab.Text = profile.Name
+		s.updateTabTitle(tab, profile.Name)
 		if panel, known := s.panels[profile.ID]; known {
 			panel.profile = profile
 			// Rebuild the bar with the new name/endpoint; the slot keeps the live
@@ -209,9 +238,63 @@ func (s *screen) panelShown(panel *sessionPanel) bool {
 	for id := range s.panels {
 		for _, candidate := range s.tabPanels(id) {
 			if candidate == panel {
-				return s.openTabs[id] == s.tabs.Selected()
+				return s.openTabs[id] == s.selectedSessionTab()
 			}
 		}
 	}
 	return true
+}
+
+func (s *screen) selectedSessionTab() *container.TabItem {
+	selected := s.tabs.Selected()
+	if selected == s.localTerminalGroup && s.localTerminals != nil {
+		return s.localTerminals.Selected()
+	}
+	return selected
+}
+
+func (s *screen) requestRenameTab() {
+	if s.selectedPanel() == nil {
+		s.setStatus("Select a session tab to rename it.")
+		return
+	}
+	s.showRenameTabDialog(s.selectedSessionTab(), "Rename tab")
+}
+
+func (s *screen) requestRenameGroup() {
+	if s.localTerminalGroup == nil || s.tabs.Selected() != s.localTerminalGroup {
+		s.setStatus("Select the Local Terminal group to rename it.")
+		return
+	}
+	s.showRenameTabDialog(s.localTerminalGroup, "Rename group")
+}
+
+func (s *screen) showRenameTabDialog(tab *container.TabItem, heading string) {
+	entry := widget.NewEntry()
+	entry.SetText(tab.Text)
+	s.showTextDialog(heading, "Rename", entry, func() {
+		s.renameTab(tab, entry.Text)
+	})
+}
+
+func (s *screen) renameTab(tab *container.TabItem, raw string) {
+	title := strings.TrimSpace(raw)
+	if title == "" {
+		s.setProblem("Enter a name for the tab.")
+		return
+	}
+	s.tabTitles[tab] = title
+	s.updateTabTitle(tab, title)
+	if s.localTerminals != nil {
+		s.localTerminals.Refresh()
+	}
+	s.tabs.Refresh()
+}
+
+func (s *screen) updateTabTitle(tab *container.TabItem, fallback string) {
+	if title, custom := s.tabTitles[tab]; custom {
+		tab.Text = title
+		return
+	}
+	tab.Text = fallback
 }

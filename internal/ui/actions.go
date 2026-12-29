@@ -31,7 +31,7 @@ func (s *screen) reload() {
 	s.suppressBranch = false
 	s.resetEditor()
 	if len(s.ws.profiles) == 0 {
-		s.setStatus("No connections yet. Choose File > New connection to create one.")
+		s.setStatus("No saved connections yet. Choose File > New connection to create one.")
 	}
 }
 
@@ -88,6 +88,10 @@ func (s *screen) refreshTree() {
 
 func (s *screen) treeSelected(uid widget.TreeNodeID) {
 	if s.suppressTree {
+		return
+	}
+	if uid == localTerminalUID {
+		s.rowActivated(uid)
 		return
 	}
 	if isFolderUID(uid) {

@@ -182,6 +182,13 @@ func (p *sessionPanel) paneButtons() []fyne.CanvasObject {
 // connectionBar is the only header above the terminal: which connection is
 // open, the one-off password and the session controls.
 func (p *sessionPanel) connectionBar() fyne.CanvasObject {
+	if p.profile.Protocol == localTerminalProtocol {
+		return p.localTerminalBar()
+	}
+	return p.remoteConnectionBar()
+}
+
+func (p *sessionPanel) remoteConnectionBar() fyne.CanvasObject {
 	name := widget.NewLabel(p.profile.Name)
 	name.TextStyle = fyne.TextStyle{Bold: true}
 	endpoint := widget.NewLabel(fmt.Sprintf("%s:%d", p.profile.Host, p.profile.Port))
@@ -301,6 +308,10 @@ func (p *sessionPanel) target() sshclient.Target {
 }
 
 func (p *sessionPanel) connectShell() {
+	if p.profile.Protocol == localTerminalProtocol {
+		p.connectLocalTerminal()
+		return
+	}
 	if p.profile.Protocol == profiles.RDP {
 		p.connectRDP()
 		return
@@ -374,6 +385,16 @@ func (p *sessionPanel) dialShell(target sshclient.Target, options sshclient.Opti
 }
 
 func (p *sessionPanel) startSession(shell shellSession, result sshclient.Result) {
+	p.startTerminalSession(shell)
+	verification := "unverified host key"
+	if result.HostKeyVerified {
+		verification = "host key verified"
+	}
+	p.setStatus(fmt.Sprintf("Connected: %s (%s). Click the terminal and type to use it.",
+		strings.TrimSpace(result.ServerVersion), verification))
+}
+
+func (p *sessionPanel) startTerminalSession(shell shellSession) {
 	p.shell = shell
 	// Input and resize errors mean the session ended; the read pump reports that.
 	input := p.startInput(func(data []byte) { _ = shell.Input(data) }, func(cols, rows int) {
@@ -387,12 +408,6 @@ func (p *sessionPanel) startSession(shell shellSession, result sshclient.Result)
 	p.term.autoFocus = true
 	p.setConnected(true)
 
-	verification := "unverified host key"
-	if result.HostKeyVerified {
-		verification = "host key verified"
-	}
-	p.setStatus(fmt.Sprintf("Connected: %s (%s). Click the terminal and type to use it.",
-		strings.TrimSpace(result.ServerVersion), verification))
 	go p.readOutput(shell, input.done)
 }
 

@@ -48,7 +48,7 @@ func (n *paneNode) root() *paneNode {
 // RDP and VNC embed a native view that cannot be shared or tiled safely.
 func splittable(protocol profiles.Protocol) bool {
 	switch protocol {
-	case profiles.SSH, profiles.TELNET, profiles.RAW, profiles.RLOGIN:
+	case profiles.SSH, profiles.TELNET, profiles.RAW, profiles.RLOGIN, localTerminalProtocol:
 		return true
 	}
 	return false
@@ -72,7 +72,7 @@ func (s *screen) addPane(p *sessionPanel, sideBySide bool) (*sessionPanel, bool)
 		return nil, false
 	}
 	if !splittable(p.profile.Protocol) {
-		s.setStatus("Only SSH, Telnet, RAW and rlogin panes can be split.")
+		s.setStatus("Only local, SSH, Telnet, RAW and rlogin terminals can be split.")
 		return nil, false
 	}
 	leaf := p.pane

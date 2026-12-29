@@ -117,6 +117,12 @@ type screen struct {
 	vaultPath   string
 	embedder    embedder
 	welcome     *container.TabItem
+
+	localTerminalGroup  *container.TabItem
+	localTerminals      *container.DocTabs
+	localTerminalNumber int
+	tabTitles           map[*container.TabItem]string
+	renameKeyTab        *container.TabItem
 }
 
 // buildLabel identifies the running build in the window title and About
@@ -151,6 +157,7 @@ func newScreen(app fyne.App, store Store) *screen {
 		openTabs:          map[string]*container.TabItem{},
 		rows:              map[string]*treeRow{},
 		panels:            map[string]*sessionPanel{},
+		tabTitles:         map[*container.TabItem]string{},
 		openShell:         defaultShellOpener,
 		launchRDP:         defaultRDPLauncher,
 		probeRDP:          rdpclient.Probe,
@@ -237,13 +244,17 @@ func (s *screen) buildTree() {
 	s.filter.OnChanged = func(string) { s.refreshTree() }
 
 	s.tree = widget.NewTree(
-		func(uid widget.TreeNodeID) []widget.TreeNodeID { return s.index.childUIDs(uid) },
+		s.treeChildren,
 		// The empty uid is Fyne's invisible root and must be a branch for its
 		// children (the top-level folders and connections) to be walked.
 		func(uid widget.TreeNodeID) bool { return uid == "" || isFolderUID(uid) },
 		func(branch bool) fyne.CanvasObject { return newTreeRow(s) },
 		func(uid widget.TreeNodeID, branch bool, object fyne.CanvasObject) {
 			row := object.(*treeRow)
+			if uid == localTerminalUID {
+				row.setConnection(uid, profiles.Profile{Name: localTerminalName, Protocol: localTerminalProtocol})
+				return
+			}
 			if branch {
 				row.setFolder(uid, s.index.label(uid))
 				return
@@ -301,6 +312,8 @@ func (s *screen) menu() *fyne.MainMenu {
 		fyne.NewMenuItem("Split pane right", func() { s.splitFocusedPane(true) }),
 		fyne.NewMenuItem("Split pane down", func() { s.splitFocusedPane(false) }),
 		fyne.NewMenuItem("Close pane", s.closeFocusedPane),
+		fyne.NewMenuItem("Rename tab", s.requestRenameTab),
+		fyne.NewMenuItem("Rename group", s.requestRenameGroup),
 		fyne.NewMenuItemSeparator(),
 		fyne.NewMenuItem("Toggle Config panel", s.toggleProperties),
 		fyne.NewMenuItem("Notifications", s.toggleNotifications),
@@ -453,6 +466,10 @@ func (s *screen) treeHighlighted(uid widget.TreeNodeID) {
 	if uid == "" || s.index == nil {
 		return
 	}
+	if uid == localTerminalUID {
+		s.setStatus("Local Terminal: open a new shell in the local terminal group.")
+		return
+	}
 	if isFolderUID(uid) {
 		s.setStatus("Folder " + s.index.folderPath(uid))
 		return
@@ -493,6 +510,7 @@ func (s *screen) showKeyboardShortcuts() {
 		"View",
 		"  Split pane right / down, Close pane (View menu)",
 		"  Toggle connections / Config / Notifications",
+		"  F2                Rename the selected tab or group",
 		"  F11               Toggle full screen",
 		"  Send keys         View menu (Ctrl+Alt+Del, etc.)",
 	}, "\n")
@@ -587,6 +605,9 @@ func (s *screen) setCounts() {
 	if s.index != nil {
 		matches = s.index.connections
 	}
+	if s.localTerminalVisible() {
+		matches++
+	}
 	if matches == 0 {
 		s.counts.SetText("No matches")
 		return
@@ -601,6 +622,9 @@ func (s *screen) setCounts() {
 func (s *screen) indexHas(uid string) bool {
 	if s.index == nil {
 		return false
+	}
+	if uid == localTerminalUID {
+		return s.localTerminalVisible()
 	}
 	if isFolderUID(uid) {
 		_, ok := s.index.folders[uid]

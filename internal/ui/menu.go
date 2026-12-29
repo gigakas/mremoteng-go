@@ -14,6 +14,11 @@ func itoa(value int) string { return strconv.Itoa(value) }
 
 // rowMenu builds the context menu for a tree row.
 func (s *screen) rowMenu(uid string) *fyne.Menu {
+	if uid == localTerminalUID {
+		return fyne.NewMenu(localTerminalName, fyne.NewMenuItem("New local terminal", func() {
+			s.rowActivated(uid)
+		}))
+	}
 	if isFolderUID(uid) {
 		folder := s.index.folderPath(uid)
 		return fyne.NewMenu(folder,
@@ -135,6 +140,10 @@ func (s *screen) showRowMenu(uid string, position fyne.Position) {
 
 // rowActivated opens a connection or selects a folder from a row click.
 func (s *screen) rowActivated(uid string) {
+	if uid == localTerminalUID {
+		s.withDiscardGuard(s.openLocalTerminal)
+		return
+	}
 	if isFolderUID(uid) {
 		s.withDiscardGuard(func() {
 			s.selectUID(uid)

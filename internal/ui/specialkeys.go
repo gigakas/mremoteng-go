@@ -91,7 +91,7 @@ func (s *screen) selectedPanel() *sessionPanel {
 	if s.tabs == nil {
 		return nil
 	}
-	selected := s.tabs.Selected()
+	selected := s.selectedSessionTab()
 	for id, tab := range s.openTabs {
 		if tab == selected {
 			return s.panels[id]

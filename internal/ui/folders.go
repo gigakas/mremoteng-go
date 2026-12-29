@@ -248,7 +248,7 @@ func (s *screen) renameConnection(profile profiles.Profile, raw string) {
 		return
 	}
 	if tab, open := s.openTabs[profile.ID]; open {
-		tab.Text = updated.Name
+		s.updateTabTitle(tab, updated.Name)
 		s.tabs.Refresh()
 	}
 	if s.selected == profile.ID {

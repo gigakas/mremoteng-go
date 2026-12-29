@@ -27,6 +27,12 @@ func placeRows(t *testing.T, rows ...*treeRow) {
 		row.Move(fyne.NewPos(0, y))
 		y += 24
 	}
+	// Only the rows in this window participate in its coordinate space.
+	screen := rows[0].screen
+	screen.rows = make(map[string]*treeRow, len(rows))
+	for _, row := range rows {
+		row.register(row.uid)
+	}
 }
 
 // storedFolderOf returns the folder the store holds for a connection name.

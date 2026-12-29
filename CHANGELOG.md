@@ -12,6 +12,44 @@
   - `internal/ui/shell.go`
   - `internal/ui/specialkeys_test.go`
   - _2026-12-29 09:38:36 UTC — opencode_
+- Group local terminal sessions under the built-in connection
+
+  Add a built-in Local Terminal row on Linux. Each activation or use of the group’s add button opens an independent interactive shell in a new subtab, backed by a resizable PTY. Closing a subtab ends its shell, and closing the group ends its remaining shells. Local terminals are not saved as connections or reopened at startup.
+
+  - `internal/ui/actions.go`
+  - `internal/ui/local_pty_linux.go`
+  - `internal/ui/local_pty_other.go`
+  - `internal/ui/local_terminal.go`
+  - `internal/ui/local_terminal_linux_test.go`
+  - `internal/ui/menu.go`
+  - `internal/ui/panes.go`
+  - `internal/ui/screen_test.go`
+  - `internal/ui/session.go`
+  - `internal/ui/shell.go`
+  - `internal/ui/shell_tabs.go`
+  - `internal/ui/specialkeys.go`
+  - `internal/ui/treerow.go`
+  - _2026-12-29 09:54:12 UTC — opencode_
+- Rename session tabs and the local terminal group
+
+  Add View commands to name the active session tab (including local subtabs) or the local terminal group. Keep custom titles for the life of the tab without changing the saved connection name.
+
+  - `internal/ui/folders.go`
+  - `internal/ui/local_terminal.go`
+  - `internal/ui/local_terminal_linux_test.go`
+  - `internal/ui/shell.go`
+  - `internal/ui/shell_tabs.go`
+  - _2026-12-29 09:54:12 UTC — opencode_
+- Rename the selected session tab or group with F2
+
+  Route bare F2 through the window when the tab selection owns the interaction and no session or text field has keyboard focus. Open the existing rename dialog for the selected tab, local subtab or terminal group.
+
+  - `internal/ui/local_terminal.go`
+  - `internal/ui/local_terminal_linux_test.go`
+  - `internal/ui/shell.go`
+  - `internal/ui/shell_shortcuts.go`
+  - `internal/ui/shell_tabs.go`
+  - _2026-12-29 10:13:45 UTC — opencode_
 
 ## 2026-12-22
 

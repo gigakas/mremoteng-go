@@ -66,7 +66,7 @@ func TestNewScreen_EmptyStore_ShowsWelcomeAndGuidance(t *testing.T) {
 	if len(s.tabs.Items) != 1 || s.tabs.Selected() != s.welcome {
 		t.Errorf("tabs = %d, want only the welcome tab", len(s.tabs.Items))
 	}
-	if !strings.Contains(s.status.Text, "No connections yet") {
+	if !strings.Contains(s.status.Text, "No saved connections yet") {
 		t.Errorf("status = %q, want empty-state guidance", s.status.Text)
 	}
 	if s.props.proto.Selected != string(profiles.SSH) || s.props.port.Text != "22" {
