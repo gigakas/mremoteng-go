@@ -78,7 +78,7 @@ func (s *screen) newLocalTerminalTab() *container.TabItem {
 	panel := s.newSessionPanel(profile)
 	tab := container.NewTabItem(fmt.Sprintf("Terminal %d", s.localTerminalNumber), newRootPane(panel).view)
 	s.openTabs[id], s.panels[id] = tab, panel
-	panel.connectLocalTerminal()
+	panel.connectLocalTerminal(nil)
 	return tab
 }
 
@@ -99,11 +99,11 @@ func (p *sessionPanel) localTerminalBar() fyne.CanvasObject {
 	return container.NewVBox(container.NewBorder(nil, nil, nil, container.NewHBox(buttons...), name), widget.NewSeparator())
 }
 
-func (p *sessionPanel) connectLocalTerminal() {
+func (p *sessionPanel) connectLocalTerminal(parent shellSession) {
 	p.setConnecting("Starting local shell ...")
 	attempt := p.beginAttempt()
 	go func() {
-		shell, err := openLocalShell(sshclient.TermSize{Cols: 80, Rows: 24})
+		shell, err := openLocalShell(sshclient.TermSize{Cols: 80, Rows: 24}, parent)
 		runOnUI(func() {
 			if p.stale(attempt) {
 				if err == nil {

@@ -73,6 +73,23 @@
 
   - `VERSION`
   - _2026-12-29 10:39:08 UTC — opencode_
+- Inherit the working directory when splitting a local terminal
+
+  Launch a split local shell in the source pane’s current working directory, including after cd and in paths with spaces. New standalone local terminals still start in the home directory.
+
+  - `internal/ui/local_pty_linux.go`
+  - `internal/ui/local_pty_other.go`
+  - `internal/ui/local_terminal.go`
+  - `internal/ui/local_terminal_linux_test.go`
+  - `internal/ui/session.go`
+  - `internal/ui/panes.go`
+  - _2026-12-29 11:04:30 UTC — opencode_
+- Release 0.6.22-linux-preview
+
+  Ship local terminal splits that inherit the current directory of their source pane.
+
+  - `VERSION`
+  - _2026-12-29 11:05:43 UTC — opencode_
 
 ## 2026-12-22
 

@@ -2,6 +2,8 @@ package ui
 
 import (
 	"bufio"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +17,7 @@ import (
 func TestOpenLocalShell_InteractivePTY_ReceivesInputAndResize(t *testing.T) {
 	t.Setenv("SHELL", "")
 	t.Setenv("HOME", t.TempDir())
-	session, err := openLocalShell(sshclient.TermSize{Cols: 80, Rows: 24})
+	session, err := openLocalShell(sshclient.TermSize{Cols: 80, Rows: 24}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,6 +44,42 @@ func TestOpenLocalShell_InteractivePTY_ReceivesInputAndResize(t *testing.T) {
 		output = append(output, scanner.Text())
 	}
 	t.Fatalf("the shell did not report the resized PTY: %v; output: %q", scanner.Err(), output)
+}
+
+func TestSplitPane_LocalShell_StartsInTheSourcePaneDirectory(t *testing.T) {
+	t.Setenv("SHELL", "/bin/sh")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, "project with spaces")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s := newTestScreen(t, &fakeStore{})
+	t.Cleanup(s.shutdownSessions)
+	s.openLocalTerminal()
+	parent := s.selectedPanel()
+	if !waitFor(t, func() bool { return parent.shell != nil }) {
+		t.Fatal("the parent shell did not start")
+	}
+	if err := parent.shell.Input([]byte("cd './project with spaces'\n")); err != nil {
+		t.Fatal(err)
+	}
+	source := parent.shell.(*localShell)
+	if !waitFor(t, func() bool {
+		cwd, err := source.workingDirectory()
+		return err == nil && cwd == dir
+	}) {
+		t.Fatal("the parent shell did not change directory")
+	}
+	s.splitPane(parent, true)
+	child := parent.pane.parent.b.panel
+	if !waitFor(t, func() bool { return child.shell != nil }) {
+		t.Fatal("the child shell did not start")
+	}
+	cwd, err := child.shell.(*localShell).workingDirectory()
+	if err != nil || cwd != dir {
+		t.Fatalf("child working directory = %q, err = %v; want %q", cwd, err, dir)
+	}
 }
 
 func TestOpenLocalTerminal_RepeatedActivation_GroupsIndependentShells(t *testing.T) {

@@ -58,7 +58,11 @@ func splittable(protocol profiles.Protocol) bool {
 // (sideBySide) or below it, and connects the copy.
 func (s *screen) splitPane(p *sessionPanel, sideBySide bool) {
 	if dup, ok := s.addPane(p, sideBySide); ok {
-		dup.connectShell()
+		if dup.profile.Protocol == localTerminalProtocol {
+			dup.connectLocalTerminal(p.shell)
+		} else {
+			dup.connectShell()
+		}
 		s.rememberSessions()
 	}
 }

@@ -24,7 +24,11 @@ type localShell struct {
 	closeErr error
 }
 
-func openLocalShell(size sshclient.TermSize) (shellSession, error) {
+func openLocalShell(size sshclient.TermSize, parent shellSession) (shellSession, error) {
+	cmd, err := localShellCommand(parent)
+	if err != nil {
+		return nil, err
+	}
 	master, slave, err := openLocalPTY()
 	if err != nil {
 		return nil, err
@@ -35,17 +39,8 @@ func openLocalShell(size sshclient.TermSize) (shellSession, error) {
 		_ = master.Close() // Preserve the resize error.
 		return nil, fmt.Errorf("size the pseudo-terminal: %w", err)
 	}
-	path := os.Getenv("SHELL")
-	if !filepath.IsAbs(path) {
-		path = "/bin/sh"
-	}
-	cmd := exec.Command(path, "-i")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
-	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
-	if home, err := os.UserHomeDir(); err == nil {
-		cmd.Dir = home
-	}
 	if err := cmd.Start(); err != nil {
 		_ = master.Close() // Preserve the launch error.
 		return nil, err
@@ -56,6 +51,35 @@ func openLocalShell(size sshclient.TermSize) (shellSession, error) {
 		close(session.done)
 	}()
 	return session, nil
+}
+
+func localShellCommand(parent shellSession) (*exec.Cmd, error) {
+	path := os.Getenv("SHELL")
+	if !filepath.IsAbs(path) {
+		path = "/bin/sh"
+	}
+	cmd := exec.Command(path, "-i")
+	if source, ok := parent.(*localShell); ok {
+		dir, err := source.workingDirectory()
+		if err != nil {
+			return nil, fmt.Errorf("read the parent shell's working directory: %w", err)
+		}
+		cmd.Dir = dir
+	} else if home, err := os.UserHomeDir(); err == nil {
+		cmd.Dir = home
+	}
+	cmd.Env = append(cmd.Environ(), "TERM=xterm-256color")
+	return cmd, nil
+}
+
+func (s *localShell) workingDirectory() (string, error) {
+	dir, err := os.Readlink(fmt.Sprintf("/proc/%d/cwd", s.process.Pid))
+	select {
+	case <-s.done:
+		return "", os.ErrProcessDone
+	default:
+		return dir, err
+	}
 }
 
 func openLocalPTY() (*os.File, *os.File, error) {

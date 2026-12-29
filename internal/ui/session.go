@@ -309,7 +309,7 @@ func (p *sessionPanel) target() sshclient.Target {
 
 func (p *sessionPanel) connectShell() {
 	if p.profile.Protocol == localTerminalProtocol {
-		p.connectLocalTerminal()
+		p.connectLocalTerminal(nil)
 		return
 	}
 	if p.profile.Protocol == profiles.RDP {
