@@ -38,7 +38,7 @@ func (s *screen) openNewWindow() {
 	window.win.CenterOnScreen()
 	window.win.Show()
 	SetWindowClass(window.win)
-	window.bindFullScreenKeys()
+	window.bindWindowKeys()
 	window.win.RequestFocus()
 }
 
@@ -47,8 +47,8 @@ func (s *screen) ownsWindowState() bool {
 }
 
 func (s *screen) windowClosed() {
-	if s.releaseFullScreenKeys != nil {
-		s.releaseFullScreenKeys()
+	if s.releaseWindowKeys != nil {
+		s.releaseWindowKeys()
 	}
 	s.shutdownSessions()
 	group := s.windows

@@ -117,10 +117,10 @@ type screen struct {
 	openBrowser func(string) error
 	clipboard   func() fyne.Clipboard
 	*credentials
-	windows               *windowGroup
-	releaseFullScreenKeys func()
-	embedder              embedder
-	welcome               *container.TabItem
+	windows           *windowGroup
+	releaseWindowKeys func()
+	embedder          embedder
+	welcome           *container.TabItem
 
 	localTerminalGroup  *container.TabItem
 	localTerminals      *container.DocTabs
@@ -149,7 +149,7 @@ func windowTitle() string {
 // NewWindow builds the application window and loads saved profiles.
 func NewWindow(app fyne.App, store Store) fyne.Window {
 	s := newScreen(app, store)
-	app.Lifecycle().SetOnStarted(s.bindFullScreenKeys)
+	app.Lifecycle().SetOnStarted(s.bindWindowKeys)
 	return s.win
 }
 
@@ -330,6 +330,7 @@ func (s *screen) menu() *fyne.MainMenu {
 		fyne.NewMenuItem("Split pane right ("+splitRightKeys+")", func() { s.splitFocusedPane(true) }),
 		fyne.NewMenuItem("Split pane down ("+splitDownKeys+")", func() { s.splitFocusedPane(false) }),
 		fyne.NewMenuItem("Close pane ("+closePaneKeys+")", s.closeFocusedPane),
+		s.navigationMenu(),
 		fyne.NewMenuItem("Rename tab", s.requestRenameTab),
 		fyne.NewMenuItem("Rename group", s.requestRenameGroup),
 		fyne.NewMenuItemSeparator(),
@@ -558,6 +559,8 @@ func (s *screen) showKeyboardShortcuts() {
 		"  Ctrl+C / Ctrl+D   Use the terminal buttons (modifiers are limited)",
 		"",
 		"View",
+		"  Ctrl+Tab / Ctrl+Shift+Tab   Next / previous tab",
+		"  Alt+Arrow                    Focus a neighboring pane",
 		"  " + splitRightKeys + "    Split pane to the right",
 		"  " + splitDownKeys + "     Split pane below",
 		"  " + closePaneKeys + "        Close focused pane",
@@ -573,10 +576,10 @@ func (s *screen) showKeyboardShortcuts() {
 	var popup *modal
 	close := widget.NewButton("Close", func() { popup.Hide() })
 	close.Importance = widget.HighImportance
-	content := container.NewVBox(
+	content := container.NewBorder(
 		widget.NewLabelWithStyle("Keyboard shortcuts", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		label,
 		container.NewHBox(layout.NewSpacer(), close),
+		nil, nil, container.NewVScroll(label),
 	)
 	popup = s.showModal(content, fyne.NewSize(560, 450))
 }
