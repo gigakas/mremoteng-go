@@ -291,6 +291,7 @@ var keySequences = map[fyne.KeyName][]byte{
 	fyne.KeyEnd:       []byte("\x1b[F"),
 	fyne.KeyPageUp:    []byte("\x1b[5~"),
 	fyne.KeyPageDown:  []byte("\x1b[6~"),
+	fyne.KeyF3:        []byte("\x1bOR"),
 }
 
 // write feeds remote output into the emulator and repaints. It must run on the

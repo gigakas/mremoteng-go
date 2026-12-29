@@ -149,6 +149,40 @@ func TestToggleFullScreen_TogglesTheWindowAndReportsIt(t *testing.T) {
 	}
 }
 
+func TestFullScreenSidebar_Toggle_RestoresWindowedVisibility(t *testing.T) {
+	for _, name := range []string{"open", "collapsed"} {
+		t.Run(name, func(t *testing.T) {
+			s := newTestScreen(t, &fakeStore{})
+			windowedCollapsed := name == "collapsed"
+			s.setSidebarCollapsed(windowedCollapsed)
+			s.toggleFullScreenSidebar()
+			if s.sidebarCollapsed != windowedCollapsed {
+				t.Fatal("the shortcut changed the sidebar in windowed mode")
+			}
+			s.toggleFullScreen()
+			if !s.sidebarCollapsed || s.sidebarButton.Visible() || !s.sidebarMenuItem().Disabled {
+				t.Fatal("entering full screen should hide the sidebar and its windowed controls")
+			}
+			s.toggleSidebar()
+			if !s.sidebarCollapsed {
+				t.Fatal("the windowed action showed the sidebar in full screen")
+			}
+			s.toggleFullScreenSidebar()
+			if s.sidebarCollapsed || s.body.Objects[0] != s.split {
+				t.Fatal("the shortcut did not show the sidebar")
+			}
+			s.toggleFullScreenSidebar()
+			if !s.sidebarCollapsed || s.body.Objects[0] != s.right {
+				t.Fatal("the shortcut did not hide the sidebar")
+			}
+			s.toggleFullScreen()
+			if s.sidebarCollapsed != windowedCollapsed || !s.sidebarButton.Visible() || s.sidebarMenuItem().Disabled {
+				t.Fatal("leaving full screen should restore the sidebar and its windowed controls")
+			}
+		})
+	}
+}
+
 // TestConnectRDP_MultiMonitor_DoesNotEmbed covers the flag's meaning: a session that
 // spans monitors needs FreeRDP's own window, so it must not be confined to the tab.
 func TestConnectRDP_MultiMonitor_DoesNotEmbed(t *testing.T) {

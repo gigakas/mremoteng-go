@@ -20,6 +20,8 @@ func (s *screen) registerControlShortcuts() {
 		return
 	}
 	canvas.SetOnTypedKey(s.handleWindowKey)
+	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyF3, Modifier: fyne.KeyModifierControl | fyne.KeyModifierShift},
+		func(fyne.Shortcut) { s.toggleFullScreenSidebar() })
 	for key := range controlCodes {
 		if handledByFyne[key] {
 			continue
@@ -44,7 +46,7 @@ func (s *screen) registerControlShortcuts() {
 		func(fyne.Shortcut) { s.resetFocusedTerminalZoom() })
 	canvas.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyF, Modifier: fyne.KeyModifierControl},
 		func(fyne.Shortcut) {
-			if s.filter != nil {
+			if s.filter != nil && !s.sidebarCollapsed {
 				s.win.Canvas().Focus(s.filter)
 			}
 		})

@@ -19,7 +19,8 @@ func TestTermWidget_TypedInput_SendsTerminalSequences(t *testing.T) {
 	term.TypedKey(&fyne.KeyEvent{Name: fyne.KeyUp})
 	term.TypedKey(&fyne.KeyEvent{Name: fyne.KeyBackspace})
 	term.TypedKey(&fyne.KeyEvent{Name: fyne.KeyTab})
-	want := "a\r\x1b[A\x7f\t"
+	term.TypedKey(&fyne.KeyEvent{Name: fyne.KeyF3})
+	want := "a\r\x1b[A\x7f\t\x1bOR"
 	if string(sent) != want {
 		t.Fatalf("sent = %q, want %q", sent, want)
 	}

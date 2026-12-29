@@ -29,6 +29,8 @@ const (
 	baseTitle       = "mRemoteNG Go"
 	welcomeTabTitle = "Welcome"
 	discardTitle    = "Discard changes?"
+
+	fullScreenSidebarShortcut = "Ctrl+Shift+F3"
 )
 
 // Store is the persistence surface the window needs; tests substitute it.
@@ -89,11 +91,13 @@ type screen struct {
 	notificationsVisible bool
 	bottom               *fyne.Container
 
-	body             *fyne.Container
-	split            *container.Split
-	sidebarButton    *hintButton
-	configButton     *hintButton
-	sidebarCollapsed bool
+	body                     *fyne.Container
+	split                    *container.Split
+	sidebarButton            *hintButton
+	configButton             *hintButton
+	sidebarCollapsed         bool
+	windowedSidebarCollapsed bool
+	grabFullScreenSidebarKey func(bool) error
 
 	openTabs map[string]*container.TabItem
 	panels   map[string]*sessionPanel
@@ -145,7 +149,7 @@ func windowTitle() string {
 // NewWindow builds the application window and loads saved profiles.
 func NewWindow(app fyne.App, store Store) fyne.Window {
 	s := newScreen(app, store)
-	app.Lifecycle().SetOnStarted(s.bindFullScreenKey)
+	app.Lifecycle().SetOnStarted(s.bindFullScreenKeys)
 	return s.win
 }
 
@@ -304,7 +308,7 @@ func (s *screen) menu() *fyne.MainMenu {
 		fyne.NewMenuItem("Quit", s.closeRequested),
 	)
 	view := fyne.NewMenu("View",
-		fyne.NewMenuItem("Toggle connections panel", s.toggleSidebar),
+		s.sidebarMenuItem(),
 		fyne.NewMenuItem("Terminal zoom in", func() { s.zoomFocusedTerminal(2) }),
 		fyne.NewMenuItem("Terminal zoom out", func() { s.zoomFocusedTerminal(-2) }),
 		fyne.NewMenuItem("Terminal zoom reset", s.resetFocusedTerminalZoom),
@@ -335,16 +339,47 @@ func (s *screen) menu() *fyne.MainMenu {
 	return fyne.NewMainMenu(file, view, tools, help)
 }
 
-// toggleSidebar collapses or restores the connection tree pane. The toolbar
-// button stays visible while collapsed, so the panel can always come back.
+func (s *screen) sidebarMenuItem() *fyne.MenuItem {
+	item := fyne.NewMenuItem("Toggle connections panel", s.toggleSidebar)
+	item.Disabled = s.win.FullScreen()
+	return item
+}
+
+// toggleSidebar controls the panel from the menu and status bar in windowed mode.
 func (s *screen) toggleSidebar() {
-	s.sidebarCollapsed = !s.sidebarCollapsed
+	if s.win.FullScreen() {
+		return
+	}
+	s.setSidebarCollapsed(!s.sidebarCollapsed)
 	if s.sidebarCollapsed {
-		s.body.Objects = []fyne.CanvasObject{s.right}
 		s.setStatus("Connections panel hidden. Use the menu icon in the status bar, or View > Toggle connections panel, to show it again.")
+		return
+	}
+	s.setStatus("Connections panel shown.")
+}
+
+func (s *screen) toggleFullScreenSidebar() {
+	if !s.win.FullScreen() || s.modalDepth != 0 {
+		return
+	}
+	s.setSidebarCollapsed(!s.sidebarCollapsed)
+	if s.sidebarCollapsed {
+		s.setStatus("Connections panel hidden. Press " + fullScreenSidebarShortcut + " to show it.")
+		return
+	}
+	s.setStatus("Connections panel shown. Press " + fullScreenSidebarShortcut + " to hide it.")
+}
+
+func (s *screen) setSidebarCollapsed(collapsed bool) {
+	s.sidebarCollapsed = collapsed
+	if collapsed {
+		canvas := s.win.Canvas()
+		if canvas.Focused() == s.tree || canvas.Focused() == s.filter {
+			canvas.Unfocus()
+		}
+		s.body.Objects = []fyne.CanvasObject{s.right}
 	} else {
 		s.body.Objects = []fyne.CanvasObject{s.split}
-		s.setStatus("Connections panel shown.")
 	}
 	s.refreshPanelButtons()
 	s.body.Refresh()
@@ -510,6 +545,7 @@ func (s *screen) showKeyboardShortcuts() {
 		"View",
 		"  Split pane right / down, Close pane (View menu)",
 		"  Toggle connections / Config / Notifications",
+		"  " + fullScreenSidebarShortcut + "     Toggle connections panel in full screen",
 		"  F2                Rename the selected tab or group",
 		"  F11               Toggle full screen",
 		"  Send keys         View menu (Ctrl+Alt+Del, etc.)",
@@ -708,11 +744,23 @@ func (s *screen) toggleFullScreen() {
 	}
 	full := !s.win.FullScreen()
 	s.win.SetFullScreen(full)
+	if s.grabFullScreenSidebarKey != nil {
+		if err := s.grabFullScreenSidebarKey(full); err != nil {
+			fyne.LogError("Could not change the full-screen "+fullScreenSidebarShortcut+" shortcut", err)
+		}
+	}
 	s.win.SetMainMenu(s.menu())
 	if full {
-		s.setStatus("Full screen. Press F11 or use View > Full screen to exit.")
+		s.windowedSidebarCollapsed = s.sidebarCollapsed
+		s.setSidebarCollapsed(true)
+		s.sidebarButton.Hide()
+		s.bottom.Refresh()
+		s.setStatus("Full screen. " + fullScreenSidebarShortcut + " shows the connections panel; F11 exits full screen.")
 		return
 	}
+	s.setSidebarCollapsed(s.windowedSidebarCollapsed)
+	s.sidebarButton.Show()
+	s.bottom.Refresh()
 	s.setStatus("Left full screen.")
 }
 
