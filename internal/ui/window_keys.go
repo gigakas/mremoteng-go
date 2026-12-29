@@ -89,6 +89,26 @@ func (s *screen) grabWindowKeys(conn *xgb.Conn, window xproto.Window) (windowKey
 	if tab, ok := keycodeForKeysym(mapping.Keysyms, int(mapping.KeysymsPerKeycode), first, 0xff09); ok { // XK_Tab
 		s.grabTabNavigation(conn, window, tab, masks, actions)
 	}
+	const moveTabModifiers = xproto.ModMaskControl | xproto.ModMaskShift
+	for _, key := range []struct {
+		keysym uint32
+		label  string
+		step   int
+	}{
+		{0xff55, "PageUp", -1},  // XK_Prior
+		{0xff56, "PageDown", 1}, // XK_Next
+	} {
+		code, ok := keycodeForKeysym(mapping.Keysyms, int(mapping.KeysymsPerKeycode), first, key.keysym)
+		if !ok {
+			continue
+		}
+		if err := grabKeyWithLocks(conn, window, code, moveTabModifiers, masks); err != nil {
+			log.Printf("ui: grab Ctrl+Shift+%s: %v", key.label, err)
+			continue
+		}
+		step := key.step
+		actions.add(code, moveTabModifiers, masks, func() { s.moveSelectedTab(step) })
+	}
 	return actions, nil
 }
 

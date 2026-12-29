@@ -174,6 +174,28 @@
 
   - `VERSION`
   - _2026-12-29 20:52:38 UTC — opencode_
+- Allow dragging tabs to reorder them
+
+  Add a reorderable tab container with drag-and-drop tab headers, Navigate menu items and Ctrl+Shift+PageUp/PageDown shortcuts, and persist the new tab order.
+
+  - `internal/ui/tabs.go`
+  - `internal/ui/tabs_test.go`
+  - `internal/ui/shell.go`
+  - `internal/ui/shell_tabs.go`
+  - `internal/ui/navigation.go`
+  - `internal/ui/navigation_test.go`
+  - `internal/ui/local_terminal.go`
+  - `internal/ui/window_keys.go`
+  - `internal/ui/tabcolor.go`
+  - `README.md`
+  - `blueprint/linux-preview.md`
+  - _2026-12-29 20:59:06 UTC — opencode_
+- Release 0.6.28-linux-preview
+
+  Allow dragging tabs or using Ctrl+Shift+PageUp/PageDown to reorder them.
+
+  - `VERSION`
+  - _2026-12-29 20:59:08 UTC — opencode_
 
 ## 2026-12-22
 

@@ -324,6 +324,9 @@ exits.
   in the history.
 - **Selection**: drag to select, double-click selects a line, right-click copies
   the selection; the copy icon copies the whole buffer when nothing is selected.
+- **Tabs**: drag a tab header to a new position, or use Ctrl+Shift+PageUp /
+  Ctrl+Shift+PageDown (Navigate menu) to move the selected tab. The tab order is
+  saved with the reopened tabs.
 - **Sessions**: the bar's X ends the session (and closes the split pane); View >
   Full screen toggles full screen; **Send keys** offers the chords a local
   desktop would swallow (Ctrl+Alt+Del, Ctrl+Alt+End, Ctrl+Alt+Insert, Alt+Tab,
@@ -441,8 +444,8 @@ make changelog        # regenerate CHANGELOG.md from changelog.d/
 - **Terminal mouse**: the wheel reaches a program that asks for mouse reporting,
   but clicks and drags stay local for selection, so a full-screen program never
   receives button presses; selection inside it needs no modifier.
-- **Drag and drop** has no ghost or drop highlight; the row moves without a
-  preview.
+- **Drag and drop** has no ghost or drop highlight; a connection row or tab moves
+  without a preview.
 - **Packaging**: the `.deb` is built in CI for `amd64` only; rpm and Flatpak
   scripts need their builders (`rpmbuild`, `flatpak-builder`) and the GNOME 47
   runtime installed on the machine that runs them. The Flatpak has no FreeRDP,

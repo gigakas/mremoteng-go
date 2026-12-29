@@ -43,7 +43,7 @@ func (s *screen) selectLocalTerminal() {
 func (s *screen) openLocalTerminal() {
 	s.selectLocalTerminal()
 	if s.localTerminals == nil {
-		tabs := container.NewDocTabs()
+		tabs := newReorderTabs()
 		tabs.CreateTab = s.newLocalTerminalTab
 		tabs.OnSelected = func(item *container.TabItem) {
 			if s.tabs.Selected() == s.localTerminalGroup {
@@ -51,6 +51,9 @@ func (s *screen) openLocalTerminal() {
 			}
 		}
 		tabs.OnClosed = s.forgetSessionTab
+		tabs.OnReordered = func(item *container.TabItem, index int) {
+			s.setStatus(fmt.Sprintf("Moved %q to terminal position %d of %d.", item.Text, index+1, len(tabs.Items)))
+		}
 		s.localTerminals = tabs
 		s.localTerminalGroup = s.newSessionTabItem(localTerminalName, tabs)
 		s.tabs.Append(s.localTerminalGroup)

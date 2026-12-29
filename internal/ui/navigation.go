@@ -13,6 +13,8 @@ func (s *screen) navigationMenu() *fyne.MenuItem {
 	item.ChildMenu = fyne.NewMenu("Navigate",
 		navigationItem("Next tab", fyne.KeyTab, fyne.KeyModifierControl, func() { s.cycleTabs(1) }),
 		navigationItem("Previous tab", fyne.KeyTab, fyne.KeyModifierControl|fyne.KeyModifierShift, func() { s.cycleTabs(-1) }),
+		navigationItem("Move tab left", fyne.KeyPageUp, fyne.KeyModifierControl|fyne.KeyModifierShift, func() { s.moveSelectedTab(-1) }),
+		navigationItem("Move tab right", fyne.KeyPageDown, fyne.KeyModifierControl|fyne.KeyModifierShift, func() { s.moveSelectedTab(1) }),
 		fyne.NewMenuItemSeparator(),
 		navigationItem("Focus pane left", fyne.KeyLeft, fyne.KeyModifierAlt, func() { s.movePaneFocus(fyne.KeyLeft) }),
 		navigationItem("Focus pane right", fyne.KeyRight, fyne.KeyModifierAlt, func() { s.movePaneFocus(fyne.KeyRight) }),
@@ -73,6 +75,34 @@ func (s *screen) cycleTabs(step int) {
 	}
 	s.tabs.Select(target.main)
 	s.focusSessionPanel(s.selectedPanel())
+}
+
+// moveSelectedTab reorders the active tab, or the active terminal inside the
+// local terminal group, by one slot. Dragging a tab header calls Move directly.
+func (s *screen) moveSelectedTab(step int) {
+	if s.modalDepth != 0 || step == 0 || s.tabs == nil {
+		return
+	}
+	tabs := s.tabs
+	selected := tabs.Selected()
+	if selected == s.localTerminalGroup && s.localTerminals != nil {
+		tabs = s.localTerminals
+		selected = tabs.Selected()
+	}
+	if selected == nil {
+		return
+	}
+	from := tabs.indexOf(selected)
+	target := from + step
+	if from < 0 || target < 0 || target >= len(tabs.Items) {
+		if step < 0 {
+			s.setStatus("The tab is already at the left edge.")
+		} else {
+			s.setStatus("The tab is already at the right edge.")
+		}
+		return
+	}
+	tabs.MoveTab(selected, target)
 }
 
 func (s *screen) movePaneFocus(direction fyne.KeyName) {

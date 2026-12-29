@@ -7,8 +7,8 @@ import (
 	"fyne.io/fyne/v2/container"
 )
 
-// tabPalette holds the marker colours given to session tabs. Fyne's DocTabs draw
-// every tab button with the same background, so each tab carries a coloured dot
+// tabPalette holds the marker colours given to session tabs. The tab bar draws
+// every tab header with the same background, so each tab carries a coloured dot
 // as its icon instead; the colours are mid-tone so they read on light and dark
 // themes alike.
 var tabPalette = []string{

@@ -12,7 +12,7 @@ func TestCycleTabs_NestedTabGroup_TraversesBothDirections(t *testing.T) {
 	s := newTestScreen(t, &fakeStore{})
 	newTab := func(title string) *container.TabItem { return container.NewTabItem(title, widget.NewLabel(title)) }
 	first, second, last := newTab("First terminal"), newTab("Second terminal"), newTab("Last tab")
-	s.localTerminals = container.NewDocTabs(first, second)
+	s.localTerminals = newReorderTabs(first, second)
 	s.localTerminalGroup = container.NewTabItem(localTerminalName, s.localTerminals)
 	s.tabs.Append(s.localTerminalGroup)
 	s.tabs.Append(last)

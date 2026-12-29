@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -60,6 +61,15 @@ func (s *screen) highlightTabConnection(id string) {
 	}
 	s.focusConnection(profile)
 	s.populate(profile)
+}
+
+// tabReordered persists the new tab order after a drag or keyboard move.
+func (s *screen) tabReordered(item *container.TabItem, index int) {
+	s.rememberSessions()
+	if item == nil {
+		return
+	}
+	s.setStatus(fmt.Sprintf("Moved %q to tab position %d of %d.", item.Text, index+1, len(s.tabs.Items)))
 }
 
 func (s *screen) tabClosed(item *container.TabItem) {

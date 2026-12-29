@@ -30,6 +30,8 @@ const (
 	discardTitle    = "Discard changes?"
 
 	fullScreenSidebarShortcut = "Ctrl+Shift+F3"
+	moveTabLeftShortcut       = "Ctrl+Shift+PageUp"
+	moveTabRightShortcut      = "Ctrl+Shift+PageDown"
 	windowedSidebarHint       = "Show or hide the connection tree"
 	fullScreenSidebarHint     = "Show or hide the connections panel (" + fullScreenSidebarShortcut + ")"
 )
@@ -71,7 +73,7 @@ type screen struct {
 
 	filter *widget.Entry
 	tree   *widget.Tree
-	tabs   *container.DocTabs
+	tabs   *reorderTabs
 	props  *propertiesPanel
 	right  *fyne.Container
 	status *widget.Label
@@ -125,7 +127,7 @@ type screen struct {
 	welcome           *container.TabItem
 
 	localTerminalGroup  *container.TabItem
-	localTerminals      *container.DocTabs
+	localTerminals      *reorderTabs
 	localTerminalNumber int
 	tabTitles           map[*container.TabItem]string
 	renameKeyTab        *container.TabItem
@@ -289,9 +291,10 @@ func (s *screen) buildTree() {
 
 func (s *screen) buildTabs() {
 	s.welcome = container.NewTabItemWithIcon(welcomeTabTitle, theme.HomeIcon(), welcomeContent())
-	s.tabs = container.NewDocTabs(s.welcome)
+	s.tabs = newReorderTabs(s.welcome)
 	s.tabs.OnClosed = s.tabClosed
 	s.tabs.OnSelected = s.tabSelected
+	s.tabs.OnReordered = s.tabReordered
 }
 
 func (s *screen) buildStatus() {
@@ -562,6 +565,7 @@ func (s *screen) showKeyboardShortcuts() {
 		"",
 		"View",
 		"  Ctrl+Tab / Ctrl+Shift+Tab   Next / previous tab",
+		"  " + moveTabLeftShortcut + " / " + moveTabRightShortcut + "   Move the selected tab",
 		"  Alt+Arrow                    Focus a neighboring pane",
 		"  " + splitRightKeys + "    Split pane to the right",
 		"  " + splitDownKeys + "     Split pane below",
