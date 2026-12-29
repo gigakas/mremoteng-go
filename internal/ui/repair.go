@@ -17,11 +17,12 @@ func (s *screen) requestRepairStore() {
 	path := aware.Path()
 	s.confirm("Repair connection file",
 		fmt.Sprintf("Move %s aside as a backup and start with an empty store? Existing connections stay in the backup file.", path),
-		func() { s.repairStore(path) }, nil)
+		s.confirmCurrentWorkspace(func() { s.repairStore(path) }), nil)
 }
 
 // repairStore renames the damaged file and writes an empty document.
 func (s *screen) repairStore(path string) {
+	removed := s.ws.connectionIDs()
 	backup := path + ".bak-" + time.Now().UTC().Format("20060102T150405Z")
 	if err := os.Rename(path, backup); err != nil && !os.IsNotExist(err) {
 		s.setProblem("Could not move the damaged file aside: " + err.Error())
@@ -33,5 +34,9 @@ func (s *screen) repairStore(path string) {
 	}
 	s.setWritable(true)
 	s.reload()
+	for _, id := range removed {
+		s.closeSessionTab(id)
+	}
+	s.shareConnections(removed...)
 	s.setStatus("Connection file repaired. The previous content is in " + backup + ".")
 }

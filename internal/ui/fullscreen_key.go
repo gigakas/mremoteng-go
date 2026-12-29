@@ -9,7 +9,7 @@ import (
 	"github.com/BurntSushi/xgb/xproto"
 )
 
-// bindFullScreenKeys runs after the main window has been shown. Fyne's desktop
+// bindFullScreenKeys runs after a workspace window has been shown. Fyne's desktop
 // shortcut dispatcher requires a modifier, and embedded clients can own X11
 // keyboard focus. A grab on the main window covers both it and its children.
 func (s *screen) bindFullScreenKeys() {
@@ -29,11 +29,12 @@ func (s *screen) bindFullScreenKeys() {
 		return
 	}
 	closed := false
-	s.win.SetOnClosed(func() {
+	s.releaseFullScreenKeys = func() {
 		closed = true
 		s.grabFullScreenSidebarKey = nil
 		conn.Close()
-	})
+		s.releaseFullScreenKeys = nil
+	}
 	go watchFullScreenKeys(conn, actions, func(action func()) {
 		fyne.Do(func() {
 			if !closed {

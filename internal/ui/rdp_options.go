@@ -100,6 +100,8 @@ func (p *sessionPanel) saveRDPOptions(options profiles.RDPOptions) error {
 		return err
 	}
 	p.profile = updated
+	p.screen.syncPanels()
+	p.screen.shareConnections()
 	return nil
 }
 

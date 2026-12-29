@@ -113,7 +113,7 @@ func (s *screen) importActions(preview transfer.Preview, hide func()) (merge, re
 func (s *screen) confirmReplaceImport(preview transfer.Preview) {
 	message := fmt.Sprintf("Replace all %d existing connection(s) with the %d from this file? "+
 		"Removed connections and folders cannot be restored.", len(s.ws.profiles), len(preview.Profiles))
-	s.confirm("Replace all connections?", message, func() { s.applyImport(preview, true) }, nil)
+	s.confirm("Replace all connections?", message, s.confirmCurrentWorkspace(func() { s.applyImport(preview, true) }), nil)
 }
 
 // importSummary describes what the import would do.
@@ -170,7 +170,12 @@ func (s *screen) applyImport(preview transfer.Preview, replace bool) {
 		return
 	}
 	s.forgetSecrets(removed...)
-	s.refreshTree()
+	for _, id := range removed {
+		if _, stillStored := s.profileByID(id); !stillStored {
+			s.closeSessionTab(id)
+		}
+	}
+	s.connectionsChanged(removed...)
 	s.tree.OpenAllBranches()
 	mode := "merged"
 	if replace {

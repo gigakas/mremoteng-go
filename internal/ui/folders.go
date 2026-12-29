@@ -53,7 +53,7 @@ func (s *screen) requestRenameFolder() {
 	}
 	entry := widget.NewEntry()
 	entry.SetText(current)
-	s.showTextDialog("Rename folder", "Rename", entry, func() { s.renameFolder(current, entry.Text) })
+	s.showTextDialog("Rename folder", "Rename", entry, s.confirmCurrentWorkspace(func() { s.renameFolder(current, entry.Text) }))
 }
 
 // textDialogWidth keeps these dialogs compact: the standard Fyne form dialog
@@ -98,9 +98,10 @@ func (s *screen) requestFolderDefaults(path string) {
 	username.SetPlaceHolder("Shared username")
 	port.SetPlaceHolder("Shared port")
 	var popup *modal
+	save := s.confirmCurrentWorkspace(func() { s.saveFolderDefaults(path, username.Text, port.Text) })
 	saveBtn := widget.NewButton("Save", func() {
 		popup.Hide()
-		s.saveFolderDefaults(path, username.Text, port.Text)
+		save()
 	})
 	saveBtn.Importance = widget.HighImportance
 	content := container.NewVBox(
@@ -135,6 +136,7 @@ func (s *screen) saveFolderDefaults(path, username, portText string) {
 			s.populate(profile)
 		}
 	}
+	s.shareConnections()
 	s.setStatus("Folder defaults saved for " + path + ".")
 }
 
@@ -172,7 +174,7 @@ func (s *screen) renameFolder(old, raw string) {
 			s.baseline = profile
 		}
 	}
-	s.refreshTree()
+	s.connectionsChanged()
 	s.selectUID(folderUID(folder))
 	s.setStatus("Folder renamed to " + folder + ".")
 }
@@ -194,26 +196,24 @@ func (s *screen) requestDeleteFolder() {
 	if affected > 0 {
 		message = fmt.Sprintf("Delete folder %q and its %d connection(s)? This cannot be undone.", current, affected)
 	}
-	s.confirm("Delete folder", message, func() { s.deleteFolder(current) }, nil)
+	s.confirm("Delete folder", message, s.confirmCurrentWorkspace(func() { s.deleteFolder(current) }), nil)
 }
 
 func (s *screen) deleteFolder(folder string) {
 	if !s.requireWritable("Deleting folders") {
 		return
 	}
-	for _, profile := range s.ws.profiles {
-		if withinFolder(profile.Folder, folder) {
-			s.closeSessionTab(profile.ID)
-		}
-	}
 	removed := s.ws.connectionsWithin(folder)
 	if err := s.ws.deleteFolder(folder); err != nil {
 		s.setProblem("Could not delete folder: " + err.Error())
 		return
 	}
+	for _, id := range removed {
+		s.closeSessionTab(id)
+	}
 	s.forgetSecrets(removed...)
 	s.resetEditor()
-	s.refreshTree()
+	s.connectionsChanged(removed...)
 	s.setStatus("Folder " + folder + " deleted.")
 }
 
@@ -227,9 +227,9 @@ func (s *screen) requestRenameConnection() {
 	}
 	entry := widget.NewEntry()
 	entry.SetText(profile.Name)
-	s.showTextDialog("Rename connection", "Rename", entry, func() {
+	s.showTextDialog("Rename connection", "Rename", entry, s.confirmCurrentWorkspace(func() {
 		s.renameConnection(profile, entry.Text)
-	})
+	}))
 }
 
 // renameConnection applies a new connection name and refreshes tree and tab.
@@ -254,7 +254,7 @@ func (s *screen) renameConnection(profile profiles.Profile, raw string) {
 	if s.selected == profile.ID {
 		s.populate(updated)
 	}
-	s.refreshTree()
+	s.connectionsChanged()
 	s.selectUID(connectionUID(profile.ID))
 	s.setStatus("Renamed connection to " + updated.Name + ".")
 }
@@ -271,7 +271,11 @@ func (s *screen) moveConnection(profile profiles.Profile, raw string) {
 			return
 		}
 	}
-	updated := profile
+	updated, exists := s.profileByID(profile.ID)
+	if !exists {
+		s.setProblem("The connection was removed before it could be moved.")
+		return
+	}
 	updated.Folder = folder
 	if err := s.ws.putConnection(updated); err != nil {
 		s.setProblem("Could not move the connection: " + err.Error())
@@ -280,7 +284,7 @@ func (s *screen) moveConnection(profile profiles.Profile, raw string) {
 	if s.selected == profile.ID {
 		s.populate(updated)
 	}
-	s.refreshTree()
+	s.connectionsChanged()
 	s.selectUID(connectionUID(profile.ID))
 	if folder == "" {
 		s.setStatus("Moved " + profile.Name + " to the root.")
@@ -297,9 +301,14 @@ func (s *screen) closeSessionTab(id string) {
 		}
 		delete(s.openTabs, id)
 		delete(s.panels, id)
+		delete(s.tabTitles, tab)
 		s.tabs.Remove(tab)
+		if len(s.tabs.Items) == 0 {
+			s.tabs.Append(s.welcome)
+			s.tabs.Select(s.welcome)
+		}
 	}
-	if s.selected == id {
+	if s.selected == id && !s.isDirty() {
 		s.resetEditor()
 	}
 	s.rememberSessions()

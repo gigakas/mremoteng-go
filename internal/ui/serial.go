@@ -72,6 +72,7 @@ func (p *sessionPanel) connectSerial() {
 // not of the window.
 func (p *sessionPanel) requestSerialOptions() {
 	current := p.profile.Serial
+	version := p.screen.windows.version
 	bauds := serialclient.BaudRates()
 	baudLabels := make([]string, 0, len(bauds))
 	for _, baud := range bauds {
@@ -104,6 +105,10 @@ func (p *sessionPanel) requestSerialOptions() {
 		problem,
 		func() *fyne.Container {
 			apply := widget.NewButton("Apply", func() {
+				if version != p.screen.windows.version {
+					problem.SetText("Connections changed. Reopen this dialog to edit the current settings.")
+					return
+				}
 				options, err := serialOptionsFromFields(baud.Selected, bits.Selected, parity.Selected, stop.Selected, flow.Selected)
 				if err != nil {
 					problem.SetText(err.Error())
@@ -170,6 +175,8 @@ func (p *sessionPanel) saveSerialOptions(options profiles.SerialOptions) error {
 		return err
 	}
 	p.profile = updated
+	p.screen.syncPanels()
+	p.screen.shareConnections()
 	return nil
 }
 

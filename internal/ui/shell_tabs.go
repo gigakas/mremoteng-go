@@ -128,7 +128,7 @@ func (s *screen) openSessionTab(profile profiles.Profile) {
 // is window state, and a read-only or full disk must not interrupt the click that
 // changed a tab.
 func (s *screen) rememberSessions() {
-	if s.restoring || s.ws == nil || s.tabs == nil {
+	if s.restoring || !s.ownsWindowState() || s.tabs == nil {
 		return
 	}
 	byTab := make(map[*container.TabItem]string, len(s.openTabs))

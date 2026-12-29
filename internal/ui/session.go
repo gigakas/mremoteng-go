@@ -54,6 +54,8 @@ type sessionPanel struct {
 	rdpCert    *widget.Check
 	rdpOptions *hintButton
 	copyScreen *hintButton
+	nameLabel  *widget.Label
+	hostLabel  *widget.Label
 
 	slot    *fyne.Container
 	message *widget.Label
@@ -193,6 +195,7 @@ func (p *sessionPanel) remoteConnectionBar() fyne.CanvasObject {
 	name.TextStyle = fyne.TextStyle{Bold: true}
 	endpoint := widget.NewLabel(fmt.Sprintf("%s:%d", p.profile.Host, p.profile.Port))
 	endpoint.Importance = widget.LowImportance
+	p.nameLabel, p.hostLabel = name, endpoint
 	// Name on the left, endpoint on the right, both readable.
 	label := container.NewBorder(nil, nil, name, endpoint)
 

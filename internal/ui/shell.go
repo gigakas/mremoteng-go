@@ -18,7 +18,6 @@ import (
 
 	"github.com/mRemoteNG/mremoteng-go/internal/profiles"
 	rdpclient "github.com/mRemoteNG/mremoteng-go/internal/protocol/rdp"
-	"github.com/mRemoteNG/mremoteng-go/internal/vault"
 )
 
 const (
@@ -117,10 +116,11 @@ type screen struct {
 	launchWeb   webLauncher
 	openBrowser func(string) error
 	clipboard   func() fyne.Clipboard
-	vault       *vault.Vault
-	vaultPath   string
-	embedder    embedder
-	welcome     *container.TabItem
+	*credentials
+	windows               *windowGroup
+	releaseFullScreenKeys func()
+	embedder              embedder
+	welcome               *container.TabItem
 
 	localTerminalGroup  *container.TabItem
 	localTerminals      *container.DocTabs
@@ -154,9 +154,19 @@ func NewWindow(app fyne.App, store Store) fyne.Window {
 }
 
 func newScreen(app fyne.App, store Store) *screen {
+	group := &windowGroup{ws: newWorkspace(store)}
+	group.loadErr = group.ws.load()
+	s := newWorkspaceScreen(app, group)
+	s.restoreSessions()
+	return s
+}
+
+func newWorkspaceScreen(app fyne.App, group *windowGroup) *screen {
 	s := &screen{
 		app:               app,
-		ws:                newWorkspace(store),
+		ws:                group.ws,
+		windows:           group,
+		credentials:       &group.credentials,
 		win:               app.NewWindow(windowTitle()),
 		openTabs:          map[string]*container.TabItem{},
 		rows:              map[string]*treeRow{},
@@ -182,9 +192,10 @@ func newScreen(app fyne.App, store Store) *screen {
 	s.prefs = appPreferences{prefs: app.Preferences()}
 	s.win.Resize(RestoreWindowSize(app.Preferences(), fyne.NewSize(1100, 720)))
 	s.win.SetCloseIntercept(s.closeRequested)
+	s.win.SetOnClosed(s.windowClosed)
 	s.registerControlShortcuts()
-	s.reload()
-	s.restoreSessions()
+	group.screens = append(group.screens, s)
+	s.showWorkspace(group.loadErr)
 	return s
 }
 
@@ -290,6 +301,8 @@ func (s *screen) buildStatus() {
 
 func (s *screen) menu() *fyne.MainMenu {
 	file := fyne.NewMenu("File",
+		s.newWindowItem(),
+		fyne.NewMenuItemSeparator(),
 		fyne.NewMenuItem("Credentials", s.requestVault),
 		fyne.NewMenuItemSeparator(),
 		fyne.NewMenuItem("Import connections", s.requestImport),
@@ -305,7 +318,8 @@ func (s *screen) menu() *fyne.MainMenu {
 		fyne.NewMenuItemSeparator(),
 		fyne.NewMenuItem("Settings", s.requestSettings),
 		fyne.NewMenuItemSeparator(),
-		fyne.NewMenuItem("Quit", s.closeRequested),
+		fyne.NewMenuItem("Close Window", s.closeRequested),
+		fyne.NewMenuItem("Quit", s.requestQuit),
 	)
 	view := fyne.NewMenu("View",
 		s.sidebarMenuItem(),
@@ -530,6 +544,7 @@ func (s *screen) showStoreLocation() {
 func (s *screen) showKeyboardShortcuts() {
 	text := strings.Join([]string{
 		"Connections",
+		"  Ctrl+Shift+N      New window",
 		"  Ctrl+F            Focus connection filter",
 		"  Ctrl+N            New connection",
 		"  Ctrl+S            Save connection",

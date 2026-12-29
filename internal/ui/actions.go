@@ -10,11 +10,15 @@ import (
 	"github.com/mRemoteNG/mremoteng-go/internal/profiles"
 )
 
-// reload loads the store once at startup and applies it to the widgets. The
-// data itself lives in the workspace; a load failure keeps the window readable
-// but disables every write so broken data is never overwritten.
+// reload reads the workspace again after repairing its file.
 func (s *screen) reload() {
-	if err := s.ws.load(); err != nil {
+	s.windows.loadErr = s.ws.load()
+	s.showWorkspace(s.windows.loadErr)
+}
+
+// showWorkspace initializes this window from the already loaded workspace.
+func (s *screen) showWorkspace(err error) {
+	if err != nil {
 		s.setWritable(false)
 		s.refreshTree()
 		s.resetEditor()
@@ -37,7 +41,7 @@ func (s *screen) reload() {
 
 // branchChanged records a folder toggle and persists the workspace state.
 func (s *screen) branchChanged(uid string, collapsed bool) {
-	if s.index == nil || !isFolderUID(uid) {
+	if s.suppressBranch || !s.ownsWindowState() || s.index == nil || !isFolderUID(uid) {
 		return
 	}
 	path := s.index.folderPath(uid)
@@ -264,7 +268,14 @@ func (s *screen) save() {
 	// The form edits only some fields; the protocol option blocks have their
 	// own dialogs and must survive a save.
 	if stored, known := s.profileByID(profile.ID); known {
+		if !stored.SameFormAs(s.baseline) {
+			s.setWarning("This connection changed in another window. Revert to load the saved version before editing it again.")
+			return
+		}
 		profile.RDP, profile.Serial = stored.RDP, stored.Serial
+	} else if s.baseline.ID != "" {
+		s.setWarning("This connection was removed in another window. Revert to clear the editor.")
+		return
 	}
 	if err := s.ws.putProfile(profile); err != nil {
 		s.setProblem("Could not save: " + err.Error())
@@ -273,14 +284,20 @@ func (s *screen) save() {
 	s.selected = profile.ID
 	s.selectedUID = connectionUID(profile.ID)
 	s.populate(profile)
-	s.refreshTree()
+	s.connectionsChanged()
 	s.selectUID(s.selectedUID)
 	s.openSessionTab(profile)
 	s.setStatus("Saved " + s.endpointSummary(profile) + ".")
 }
 
 func (s *screen) revert() {
-	s.populate(s.baseline)
+	if profile, exists := s.profileByID(s.baseline.ID); exists {
+		s.populate(profile)
+	} else if s.baseline.ID != "" {
+		s.resetEditor()
+	} else {
+		s.populate(s.baseline)
+	}
 	s.setStatus("Changes reverted.")
 }
 
@@ -293,9 +310,9 @@ func (s *screen) requestDelete() {
 		s.setStatus("Select a connection in the tree to delete it.")
 		return
 	}
-	s.confirm("Delete connection?", fmt.Sprintf("Delete %q? This cannot be undone.", target.Name), func() {
+	s.confirm("Delete connection?", fmt.Sprintf("Delete %q? This cannot be undone.", target.Name), s.confirmCurrentWorkspace(func() {
 		s.deleteProfile(target)
-	}, nil)
+	}), nil)
 }
 
 func (s *screen) deleteProfile(target profiles.Profile) {
@@ -303,17 +320,10 @@ func (s *screen) deleteProfile(target profiles.Profile) {
 		s.setProblem("Could not delete: " + err.Error())
 		return
 	}
-	if tab, open := s.openTabs[target.ID]; open {
-		for _, panel := range s.tabPanels(target.ID) {
-			panel.shutdown()
-		}
-		delete(s.openTabs, target.ID)
-		delete(s.panels, target.ID)
-		s.tabs.Remove(tab)
-	}
+	s.closeSessionTab(target.ID)
 	s.forgetSecrets(target.ID)
 	s.startNew()
-	s.refreshTree()
+	s.connectionsChanged(target.ID)
 	s.setStatus("Deleted " + target.Name + ".")
 }
 
@@ -370,7 +380,7 @@ func (s *screen) addFolder(raw string) {
 		s.setProblem("Could not create folder: " + err.Error())
 		return
 	}
-	s.refreshTree()
+	s.connectionsChanged()
 	// Selecting the new node makes Fyne scroll it into view, which shows the
 	// tree's horizontal scrollbar on narrow panes; the status bar reports it
 	// instead.
@@ -392,11 +402,12 @@ func (s *screen) closeRequested() {
 
 // closeWindow remembers the geometry before closing the window.
 func (s *screen) closeWindow() {
-	prefs := s.app.Preferences()
-	SaveWindowSize(prefs, s.win.Canvas().Size())
-	SaveWindowPosition(s.win, prefs)
-	s.persistWorkspace()
-	s.shutdownSessions()
+	if s.ownsWindowState() {
+		prefs := s.app.Preferences()
+		SaveWindowSize(prefs, s.win.Canvas().Size())
+		SaveWindowPosition(s.win, prefs)
+		s.persistWorkspace()
+	}
 	s.win.Close()
 }
 

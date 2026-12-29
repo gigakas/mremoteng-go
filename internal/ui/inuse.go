@@ -17,7 +17,7 @@ func NewInUseWindow(application fyne.App, path string) fyne.Window {
 func newInUseWindow(application fyne.App, path string) (fyne.Window, *widget.Button) {
 	window := application.NewWindow("mRemoteNG Go")
 	message := widget.NewLabel("mRemoteNG Go is already running with these connections:\n" + path +
-		"\n\nTwo copies would overwrite each other's changes. Use the window that is already open.")
+		"\n\nTo open another window with these connections, use File > New Window (Ctrl+Shift+N) in the running app.")
 	message.Wrapping = fyne.TextWrapWord
 	closeButton := widget.NewButton("Close", window.Close)
 	window.SetContent(container.NewBorder(nil, container.NewCenter(closeButton), nil, nil, message))

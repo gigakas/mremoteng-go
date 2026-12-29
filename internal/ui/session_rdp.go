@@ -205,6 +205,7 @@ func (p *sessionPanel) requestRDPOptions() {
 	multimon := widget.NewCheck("All monitors (separate window)", nil)
 	drives := widget.NewEntry()
 	current := rdpOptionsFromProfile(p.profile)
+	version := p.screen.windows.version
 	clipboard.SetChecked(current.Clipboard)
 	printers.SetChecked(current.Printers)
 	audio.SetChecked(current.Audio)
@@ -224,6 +225,10 @@ func (p *sessionPanel) requestRDPOptions() {
 		widget.NewSeparator(), gatewayBox, problem,
 		func() *fyne.Container {
 			apply := widget.NewButton("Apply", func() {
+				if version != p.screen.windows.version {
+					problem.SetText("Connections changed. Reopen this dialog to edit the current options.")
+					return
+				}
 				gateway, err := gatewayForm.gateway()
 				if err != nil {
 					// Keep the dialog open: a rejected gateway must not look saved.

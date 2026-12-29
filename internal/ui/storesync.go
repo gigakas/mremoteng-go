@@ -1,6 +1,10 @@
 package ui
 
-import "github.com/mRemoteNG/mremoteng-go/internal/profiles"
+import (
+	"fmt"
+
+	"github.com/mRemoteNG/mremoteng-go/internal/profiles"
+)
 
 // Open tabs, the credential vault and the folder settings all refer to what is
 // in the store. These helpers keep them in step after the store changes.
@@ -9,14 +13,40 @@ import "github.com/mRemoteNG/mremoteng-go/internal/profiles"
 // move, a rename or an edit applies to the next Connect. Temporary connections
 // are not in the store and keep their own copy.
 func (s *screen) syncPanels() {
+	refreshTabs := false
 	for id := range s.panels {
 		profile, known := s.profileByID(id)
 		if !known {
 			continue
 		}
 		for _, panel := range s.tabPanels(id) {
-			panel.profile = profile
+			panel.syncProfile(profile)
 		}
+		if tab := s.openTabs[id]; tab != nil && tab.Text != profile.Name {
+			previous := tab.Text
+			s.updateTabTitle(tab, profile.Name)
+			refreshTabs = refreshTabs || tab.Text != previous
+		}
+	}
+	if refreshTabs {
+		s.tabs.Refresh()
+	}
+}
+
+func (p *sessionPanel) syncProfile(profile profiles.Profile) {
+	p.profile = profile
+	if p.nameLabel != nil {
+		p.nameLabel.SetText(profile.Name)
+		p.hostLabel.SetText(fmt.Sprintf("%s:%d", profile.Host, profile.Port))
+	}
+	// Assign directly: SetChecked would run the write callback again.
+	if p.rdpLegacy != nil && p.rdpLegacy.Checked != profile.RDP.LegacyTLS {
+		p.rdpLegacy.Checked = profile.RDP.LegacyTLS
+		p.rdpLegacy.Refresh()
+	}
+	if p.rdpCert != nil && p.rdpCert.Checked != profile.RDP.IgnoreCertificate {
+		p.rdpCert.Checked = profile.RDP.IgnoreCertificate
+		p.rdpCert.Refresh()
 	}
 }
 

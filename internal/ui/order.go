@@ -41,7 +41,7 @@ func (s *screen) moveInOrder(uid string, delta int) {
 		s.setProblem("Could not reorder: " + err.Error())
 		return
 	}
-	s.refreshTree()
+	s.connectionsChanged()
 	s.selectUID(uid)
 	s.setStatus("Moved " + label + s.orderDirection(delta) + ".")
 }
