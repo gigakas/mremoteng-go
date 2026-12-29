@@ -164,6 +164,16 @@
 
   - `VERSION`
   - _2026-12-29 12:10:22 UTC — opencode_
+- Make the sidebar icon toggle the connections panel in full screen
+  - `internal/ui/shell.go`
+  - `internal/ui/specialkeys_test.go`
+  - _2026-12-29 20:52:35 UTC — opencode_
+- Release 0.6.27-linux-preview
+
+  Make the status-bar connections icon and the View menu toggle the sidebar in full screen.
+
+  - `VERSION`
+  - _2026-12-29 20:52:38 UTC — opencode_
 
 ## 2026-12-22
 

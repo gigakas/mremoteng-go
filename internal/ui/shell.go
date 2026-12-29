@@ -31,7 +31,7 @@ const (
 
 	fullScreenSidebarShortcut = "Ctrl+Shift+F3"
 	windowedSidebarHint       = "Show or hide the connection tree"
-	fullScreenSidebarHint     = "Press " + fullScreenSidebarShortcut + " to toggle the connections panel."
+	fullScreenSidebarHint     = "Show or hide the connections panel (" + fullScreenSidebarShortcut + ")"
 )
 
 // Store is the persistence surface the window needs; tests substitute it.
@@ -357,16 +357,14 @@ func (s *screen) menu() *fyne.MainMenu {
 }
 
 func (s *screen) sidebarMenuItem() *fyne.MenuItem {
-	item := fyne.NewMenuItem("Toggle connections panel", s.toggleSidebar)
-	item.Disabled = s.win.FullScreen()
-	return item
+	return fyne.NewMenuItem("Toggle connections panel", s.toggleSidebar)
 }
 
-// toggleSidebar toggles the panel in windowed mode and explains the shortcut
-// when the status-bar icon is clicked in full screen.
+// toggleSidebar toggles the connections panel from the status-bar icon and the
+// View menu, in both windowed and full-screen mode.
 func (s *screen) toggleSidebar() {
 	if s.win.FullScreen() {
-		s.setStatus(fullScreenSidebarHint)
+		s.toggleFullScreenSidebar()
 		return
 	}
 	s.setSidebarCollapsed(!s.sidebarCollapsed)

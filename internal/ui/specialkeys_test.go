@@ -160,15 +160,25 @@ func TestFullScreenSidebar_Toggle_RestoresWindowedVisibility(t *testing.T) {
 				t.Fatal("the shortcut changed the sidebar in windowed mode")
 			}
 			s.toggleFullScreen()
-			if !s.sidebarCollapsed || !s.sidebarButton.Visible() || !s.sidebarMenuItem().Disabled {
+			if !s.sidebarCollapsed || !s.sidebarButton.Visible() {
 				t.Fatal("full screen should hide the sidebar but keep its status-bar icon visible")
 			}
 			if s.sidebarButton.tip != fullScreenSidebarHint {
 				t.Fatal("the full-screen icon should advertise the keyboard shortcut")
 			}
+			if s.sidebarMenuItem().Disabled {
+				t.Fatal("the connections panel menu item should stay enabled in full screen")
+			}
 			s.sidebarButton.OnTapped()
-			if !s.sidebarCollapsed || !strings.Contains(s.status.Text, fullScreenSidebarShortcut) {
-				t.Fatal("the sidebar icon should explain the full-screen shortcut without changing the layout")
+			if s.sidebarCollapsed || s.body.Objects[0] != s.split {
+				t.Fatal("the sidebar icon did not show the sidebar in full screen")
+			}
+			if !strings.Contains(s.status.Text, fullScreenSidebarShortcut) {
+				t.Errorf("status = %q, want the full-screen shortcut mentioned", s.status.Text)
+			}
+			s.sidebarButton.OnTapped()
+			if !s.sidebarCollapsed || s.body.Objects[0] != s.right {
+				t.Fatal("the sidebar icon did not hide the sidebar in full screen")
 			}
 			s.toggleFullScreenSidebar()
 			if s.sidebarCollapsed || s.body.Objects[0] != s.split {
