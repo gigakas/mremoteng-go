@@ -50,6 +50,12 @@
   - `internal/ui/shell_shortcuts.go`
   - `internal/ui/shell_tabs.go`
   - _2026-12-29 10:13:45 UTC — opencode_
+- Release 0.6.20-linux-preview
+
+  Package the built-in local terminal group, independent shell subtabs and F2 tab renaming in the next Linux preview.
+
+  - `VERSION`
+  - _2026-12-29 10:16:58 UTC — opencode_
 
 ## 2026-12-22
 
