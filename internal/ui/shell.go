@@ -11,6 +11,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -137,7 +138,9 @@ func windowTitle() string {
 
 // NewWindow builds the application window and loads saved profiles.
 func NewWindow(app fyne.App, store Store) fyne.Window {
-	return newScreen(app, store).win
+	s := newScreen(app, store)
+	app.Lifecycle().SetOnStarted(s.bindFullScreenKey)
+	return s.win
 }
 
 func newScreen(app fyne.App, store Store) *screen {
@@ -490,7 +493,7 @@ func (s *screen) showKeyboardShortcuts() {
 		"View",
 		"  Split pane right / down, Close pane (View menu)",
 		"  Toggle connections / Config / Notifications",
-		"  Full screen       View menu",
+		"  F11               Toggle full screen",
 		"  Send keys         View menu (Ctrl+Alt+Del, etc.)",
 	}, "\n")
 	label := widget.NewLabel(text)
@@ -663,10 +666,10 @@ func samePaneLayout(left, right profiles.PaneLayout) bool {
 	return true
 }
 
-// fullScreenItem toggles the window and reports its state, which is the only way back
-// out of a full-screen session if the desktop hides its own controls.
+// fullScreenItem reflects the window state and advertises the keyboard shortcut.
 func (s *screen) fullScreenItem() *fyne.MenuItem {
 	item := fyne.NewMenuItem("Full screen", s.toggleFullScreen)
+	item.Shortcut = &desktop.CustomShortcut{KeyName: fyne.KeyF11}
 	if s.win != nil {
 		item.Checked = s.win.FullScreen()
 	}
@@ -681,8 +684,9 @@ func (s *screen) toggleFullScreen() {
 	}
 	full := !s.win.FullScreen()
 	s.win.SetFullScreen(full)
+	s.win.SetMainMenu(s.menu())
 	if full {
-		s.setStatus("Full screen. View > Full screen returns to the window.")
+		s.setStatus("Full screen. Press F11 or use View > Full screen to exit.")
 		return
 	}
 	s.setStatus("Left full screen.")

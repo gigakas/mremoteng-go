@@ -125,23 +125,27 @@ func TestSendChordToSelected_ActsOnTheOpenTab(t *testing.T) {
 func TestToggleFullScreen_TogglesTheWindowAndReportsIt(t *testing.T) {
 	s := newTestScreen(t, &fakeStore{})
 
-	s.toggleFullScreen()
+	item := viewMenuItem(t, s, "Full screen")
+	shortcut, ok := item.Shortcut.(fyne.KeyboardShortcut)
+	if !ok || shortcut.Key() != fyne.KeyF11 || shortcut.Mod() != 0 {
+		t.Errorf("Full screen shortcut = %v, want F11", item.Shortcut)
+	}
+	item.Action()
 	if !s.win.FullScreen() {
 		t.Fatal("the window did not go full screen")
 	}
 	if !strings.Contains(s.status.Text, "Full screen") {
 		t.Errorf("status = %q, want the state reported", s.status.Text)
 	}
-	if item := s.fullScreenItem(); !item.Checked {
-		t.Error("the menu item does not show the window state")
+	if !viewMenuItem(t, s, "Full screen").Checked {
+		t.Error("the installed View menu did not reflect the full-screen state")
 	}
-
 	s.toggleFullScreen()
 	if s.win.FullScreen() {
 		t.Error("the window stayed full screen")
 	}
-	if item := s.fullScreenItem(); item.Checked {
-		t.Error("the menu item still claims full screen")
+	if viewMenuItem(t, s, "Full screen").Checked {
+		t.Error("the installed View menu still shows full screen")
 	}
 }
 
@@ -176,35 +180,25 @@ func TestConnectRDP_MultiMonitor_DoesNotEmbed(t *testing.T) {
 	}
 }
 
-// TestFullScreenItem_IsInTheViewMenu keeps a way out of full screen.
-func TestFullScreenItem_IsInTheViewMenu(t *testing.T) {
+func TestSendKeysItem_ViewMenu_ListsSpecialChords(t *testing.T) {
 	s := newTestScreen(t, &fakeStore{})
-	var view *fyne.Menu
-	for _, menu := range s.menu().Items {
-		if menu.Label == "View" {
-			view = menu
-		}
-	}
-	if view == nil {
-		t.Fatal("no View menu")
-	}
-	labels := make([]string, 0, len(view.Items))
-	for _, item := range view.Items {
-		labels = append(labels, item.Label)
-	}
-	joined := strings.Join(labels, ",")
-	for _, want := range []string{"Full screen", "Send keys"} {
-		if !strings.Contains(joined, want) {
-			t.Errorf("View menu = %v, want %q", labels, want)
-		}
-	}
-	var send *fyne.MenuItem
-	for _, item := range view.Items {
-		if item.Label == "Send keys" {
-			send = item
-		}
-	}
-	if send == nil || send.ChildMenu == nil || len(send.ChildMenu.Items) != len(specialChords) {
+	send := viewMenuItem(t, s, "Send keys")
+	if send.ChildMenu == nil || len(send.ChildMenu.Items) != len(specialChords) {
 		t.Errorf("Send keys has no chord list: %+v", send)
 	}
+}
+
+func viewMenuItem(t *testing.T, s *screen, label string) *fyne.MenuItem {
+	t.Helper()
+	for _, menu := range s.win.MainMenu().Items {
+		if menu.Label == "View" {
+			for _, item := range menu.Items {
+				if item.Label == label {
+					return item
+				}
+			}
+		}
+	}
+	t.Fatalf("View > %s is missing", label)
+	return nil
 }

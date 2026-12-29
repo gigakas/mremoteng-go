@@ -4,6 +4,15 @@
 <!-- Source: fragments in changelog.d/*.md -->
 <!-- Regenerate: make changelog  (or: go run ./cmd/changelog compile) -->
 
+## 2026-12-29
+
+- Toggle application full screen with F11 and release 0.6.19-linux-preview
+  - `VERSION`
+  - `internal/ui/fullscreen_key.go`
+  - `internal/ui/shell.go`
+  - `internal/ui/specialkeys_test.go`
+  - _2026-12-29 09:38:36 UTC — opencode_
+
 ## 2026-12-22
 
 - Give each session tab its own colour marker
